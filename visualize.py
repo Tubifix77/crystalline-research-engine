@@ -1,4 +1,4 @@
-"""Export PhaseChangeLattice state and serve 3D visualizer on localhost:8000."""
+"""Build and export PhaseChangeLattice state for the 3D visualizer."""
 
 import json
 import argparse
