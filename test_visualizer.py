@@ -9,7 +9,7 @@ def main():
     console_errors = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"])
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
@@ -34,7 +34,7 @@ def main():
         expect(page.locator("#node-count")).to_have_text("14")
 
         # Domain selection and reset.
-        page.get_by_role("button", name="Quantum", exact=True).click()
+        page.locator("#topic-list .topic").filter(has_text="Quantum").first.click()
         expect(page.locator("#node-count")).to_have_text("5")
         page.get_by_role("button", name="Show all domains").click()
         expect(page.locator("#node-count")).to_have_text("14")
