@@ -1,12 +1,16 @@
 # Crystalline Research Engine 🧬
 
-A 3D crystalline lattice visualizer powered by Three.js with shockwave interactions and quantum-inspired concepts. This project creates an immersive visualization of interconnected knowledge domains including quantum computing, CRISPR genetics, battery technology, and philosophical contradictions.
+A research exploration environment built around a physics-inspired knowledge lattice. Research concepts are represented as nodes positioned in 3D space; semantic relationships become connections, while interactive ripples provide an intuitive way to explore the structure. The current sample spans quantum computing, CRISPR and genetics, battery technology, and contradictions.
 
 ## 🚀 Features
 
-- **Interactive 3D Lattice** - Explore a 4×4×4 crystalline structure with embedded knowledge nodes
-- **Shockwave Interactions** - Click anywhere to trigger expanding shockwave visualizations
-- **Topic Color Coding** - Visual differentiation by knowledge domain:
+- **3D Knowledge Lattice** - Explore the positions and relationships exported by the Python engine
+- **Concept Search** - Find nodes by identifier, title, or research domain
+- **Domain Navigation** - Filter the lattice by its actual topic metadata
+- **Node Inspection** - Select a concept to inspect its identifier, domain, embedding dimensions, and connection count
+- **Ripple Interactions** - Click the scene or create a ripple to explore the lattice
+- **Visual Controls** - Toggle connections, labels, and ambient motion; reset the camera
+- **Topic Color Coding** - Visual differentiation by research domain:
   - 🟦 **Cyan** = Quantum Computing concepts
   - 🟩 **Green** = CRISPR/Gene editing themes  
   - 🟧 **Orange** = Battery/energy topics
@@ -48,7 +52,7 @@ python -m http.server 8000
 # Open http://localhost:8000/visualizer.html
 ```
 
-The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`.
+The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
 
 ### Option 2: Full Demo
 
@@ -122,17 +126,13 @@ crystalline-research-engine/
 
 ## 🎨 Visual Components
 
-### The Canvas
-- **Loading Overlay** - Initial branding and transition effect
-- **Lattice Container** - 4×4×4 crystal structure with embedded nodes
-- **Shockwaves** - Ripples emanating from click/touch points
-- **Legend** - Color-coded topic identification
+- **Knowledge field** - Research nodes are placed using the 3D coordinates exported by the Python engine.
+- **Domain rail** - Topic metadata drives the domain filters and color coding.
+- **Inspector** - Selecting a node reveals its ID, topic, embedding dimensionality, and degree.
+- **Connections** - Only relationships present in `lattice_state.json` are drawn.
+- **Ripples** - Click interactions create animated rings in the scene.
 
-### Three.js Features
-- PBR materials for crystalline surfaces
-- Particle-based shockwave propagation
-- Interactive raycasting for click detection
-- Smooth camera transitions and animations
+The visualizer is an exploratory rendering of the exported state; it does not infer or invent citations, evidence, or relationships.
 
 ## 🔧 Development
 
