@@ -144,6 +144,7 @@
     }
     function setSelection(record){
       selected=record;
+      nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=(record&&n===record)?0.32:0.1;if(n!==record)n.mesh.scale.setScalar(1);});
       $('inspector').classList.toggle('visible',Boolean(record));
       if(!record)return;
       $('inspect-title').textContent=record.displayLabel;
@@ -152,7 +153,7 @@
       $('inspect-id').textContent=record.id;
       $('inspect-links').textContent=record.degree;
       $('inspect-dim').textContent=record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied';
-      nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=n===record?.32:.08;n.mesh.scale.setScalar(n===record?1.32:1);});
+      nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=n===record?0.32:0.1;n.mesh.scale.setScalar(n===record?1.32:1);});
     }
     function matches(record){
       const topicOK=activeTopic==='*'||record.topic===activeTopic;
