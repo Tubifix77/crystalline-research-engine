@@ -1,0 +1,74 @@
+# tests/test_core_storage.py
+"""Unit tests for the PhaseChangeLattice and KnowledgeNode."""
+
+import numpy as np
+import pytest
+
+from cre.core_storage import KnowledgeNode, PhaseChangeLattice
+
+
+def test_node_initialization():
+    node = KnowledgeNode(
+        id="test",
+        embedding=np.array([1.0, 0.0, 0.0]),
+        position=np.array([0.0, 0.0, 0.0]),
+    )
+    assert node.id == "test"
+    assert node.velocity.tolist() == [0.0, 0.0, 0.0]
+    assert node.mass == 1.0
+    assert node.amplitude == 0.0
+
+
+def test_add_node_and_edge():
+    lattice = PhaseChangeLattice()
+    a = KnowledgeNode(
+        id="a",
+        embedding=np.array([1.0, 0.0, 0.0]),
+        position=np.array([0.0, 0.0, 0.0]),
+    )
+    b = KnowledgeNode(
+        id="b",
+        embedding=np.array([0.9, 0.0, 0.0]),
+        position=np.array([1.0, 0.0, 0.0]),
+    )
+    lattice.add_node(a)
+    lattice.add_node(b)
+    assert ("a", "b") in lattice.edges
+    # Similarity > 0.5 should create an edge (new threshold), but similarity is still 0.9 so it matches
+    assert lattice.edges[("a", "b")] == float(np.dot(a.embedding, b.embedding)) - 0.72
+
+
+def test_relax_step_energy_decreases():
+    lattice = PhaseChangeLattice()
+    for i in range(5):
+        lattice.add_node(
+            KnowledgeNode(
+                id=f"n{i}",
+                embedding=np.random.randn(3),
+                position=np.random.randn(3),
+            )
+        )
+    energy_before = lattice.total_energy()
+    for _ in range(10):
+        lattice.relax_step()
+    energy_after = lattice.total_energy()
+    assert energy_after <= energy_before + 1e-5
+
+
+# Smoke test the snapshot method
+
+def test_snapshot_contains_all_nodes():
+    lattice = PhaseChangeLattice()
+    for i in range(3):
+        lattice.add_node(
+            KnowledgeNode(
+                id=f"n{i}",
+                embedding=np.random.randn(3),
+                position=np.random.randn(3),
+            )
+        )
+    snap = lattice.snapshot()
+    assert set(snap.keys()) == {"n0", "n1", "n2"}
+    for nid, data in snap.items():
+        assert "position" in data and len(data["position"]) == 3
+        assert "amplitude" in data

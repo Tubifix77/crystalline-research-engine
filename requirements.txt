@@ -1,0 +1,7 @@
+# Crystalline Research Engine Dependencies
+python-dateutil>=2.8.0
+pillow>=10.0.0
+numpy>=1.24.0
+
+# For visualization (optional)
+# torch>=2.0.0  # Uncomment if needed for embedding generation

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhaseChangeLattice Visualizer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: system-ui, -apple-system, sans-serif; 
+      background: #0a0a12; 
+      overflow: hidden;
+    }
+    #info {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 15px 20px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+      color: #e0e0ff;
+      font-size: 14px;
+      pointer-events: none;
+      user-select: none;
+    }
+    #info h1 { font-size: 22px; margin-bottom: 8px; background: linear-gradient(90deg, #6aaaff, #8effaa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    #info p { color: #a0a0cc; font-size: 13px; max-width: 850px; }
+    .legend { position: absolute; bottom: 20px; left: 20px; background: rgba(20,20,40,0.9); padding: 15px; border-radius: 8px; color: #e0e0ff; font-size: 13px; }
+    .legend-item { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+    .legend-dot { width: 14px; height: 14px; border-radius: 50%; }
+    .attr { background: #4488ff; }
+    .repel { background: #ff4444; }
+    .shockwave-text { color: #6aaaff; font-weight: bold; }
+    #click-hint { position: absolute; bottom: 180px; left: 50%; transform: translateX(-50%); background: rgba(20,20,40,0.95); padding: 10px 20px; border-radius: 30px; color: #6aaaff; font-size: 13px; opacity: 0.8; }
+    canvas { display: block; width: 100%; height: 100vh; }
+    #loading { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #0a0a12; color: #6aaaff; display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 1000; transition: opacity 0.5s; }
+    .no-edges { background: rgba(40,40,60,0.9); color: #ff8888 !important; }
+    .edge-count { background: rgba(20,20,40,0.95); padding: 15px; border-radius: 8px; position: absolute; top: 30px; right: 20px; color: #e0e0ff; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div id="loading">Loading lattice...</div>
+  <div id="info">
+    <h1>🌀 PhaseChangeLattice Visualizer</h1>
+    <p>Interactive 3D topic clusters. Each sphere is a research paper. Colors represent topics: Cyan=Quantum Computing, Green=CRISPR Gene Editing, Orange=Batteries/Energy, Red=Contradictions.<br>Blue edges = attraction (same-topic neighbors). Red edges = repulsion (cross-topic pairs). Click any point to create a shockwave!</p>
+  </div>
+  <div class="edge-count" id="edge-count"></div>
+  <div id="click-hint">💡 Click anywhere to create a shockwave</div>
+  <div class="legend">
+    <strong>Click any sphere or empty space to strike!</strong>
+    <div class="legend-item"><span class="legend-dot attr"></span><span>Blue edge: Attraction (same-topic)</span></div>
+    <div class="legend-item"><span class="legend-dot repel"></span><span>Red edge: Repulsion (cross-topic)</span></div>
+  </div>
+
+  <!-- Three.js from CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    
+    // Scene setup
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0a0a12');
+    scene.fog = new THREE.FogExp2('#0a0a12', 0.008);
+    
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(40, 35, 50);
+    
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const container = document.createElement('div');
+    container.id = 'canvas-container';
+    container.style.width = '100%';
+    container.style.height = '100vh';
+    document.body.appendChild(container);
+    container.appendChild(renderer.domElement);
+    
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+    
+    const directionalLight = new THREE.DirectionalLight(0xffeeff, 0.8);
+    directionalLight.position.set(1, 1, 1).normalize();
+    scene.add(directionalLight);
+    
+    const backLight = new THREE.DirectionalLight(0x4466ff, 0.3);
+    backLight.position.set(-1, -1, -1);
+    scene.add(backLight);
+    
+    // Topic color mapping
+    const topicColors = {
+      'Quantum':        0x66aaff,  // cyan
+      'CRISPR':         0x88ffaa,  // green  
+      'Batteries':      0xffaa66,  // orange
+      'Contradiction':  0xff4444   // red
+    };
+    
+    // Topic color hex lookup
+    const getTopicColor = (topic) => {
+      const baseColor = topicColors[topic] || topicColors['Quantum'];
+      return new THREE.Color(baseColor);
+    };
+    
+    // Load lattice state from JSON
+    async function loadLattice() {
+      try {
+        const response = await fetch('lattice_state.json');
+        if (!response.ok) throw new Error('Failed to load lattice_state.json');
+        const state = await response.json();
+        
+        createNodesAndEdges(state);
+        document.getElementById('loading').style.opacity = 0;
+        updateEdgeCount();
+        
+      } catch (error) {
+        console.error('Error loading lattice:', error);
+        alert('Error: Could not load lattice_state.json. Make sure visualize.py ran and created the file.');
+        document.getElementById('loading').innerHTML = '❌ Error: lattice_state.json not found<br><br>Run <code>python visualize.py</code> first.';
+      }
+    }
+    
+    function createNodesAndEdges(state) {
+      const nodesData = state.nodes;
+      const edgesData = state.edges;
+      
+      // Create group for all meshes
+      const group = new THREE.Group();
+      
+      // Create sphere + text mesh for each node
+      const textGeometries = {};  // Cache geometries
+      
+      nodesData.forEach(node => {
+        const topic = node.metadata?.topic || 'Unknown';
+        const color = getTopicColor(topic).getHex();
+        
+        // Glow sphere (inner)
+        const innerRadius = 3.5;
+        const outerRadius = 6.5;
+        const thickness = outerRadius - innerRadius;
+        const geometry = new THREE.SphereGeometry(innerRadius, 32, 16);
+        const material = new THREE.MeshStandardMaterial({
+          color: color,
+          emissive: color,
+          emissiveIntensity: node.amplitude || 0.5,
+          roughness: 0.4,
+          metalness: 0.8,
+          transparent: false,
+          side: THREE.DoubleSide
+        });
+        
+        const sphere = new THREE.Mesh(geometry, material);
+        sphere.position.set(...node.position);
+        group.add(sphere);
+        sphere.userData.isShockwave = true;
+        
+        // Text label mesh
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 128;
+        canvas.height = 64;
+        ctx.font = 'Bold 14px system-ui';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText(node.id.substring(0, 6), 64, 38);
+        
+        const texture = new THREE.CanvasTexture(canvas);
+        const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+        const sprite = new THREE.Sprite(spriteMaterial);
+        sprite.scale.set(4.5, 1.5, 1);
+        sphere.add(sprite);
+        
+        // Store shockwave state per node
+        node.shockwaveRadius = 0;
+      });
+      
+      // Create edges: blue for attraction (same-topic), red for repulsion (cross-topic)
+      const edgeMap = new Map();  // Set((u,v)) → mesh
+      
+      Object.entries(edgesData).forEach(([key, stiffness]) => {
+        // Key format is now "src→dst" string
+        const parts = key.split('→');
+        const u = parts[0]?.trim();
+        const v = parts[1]?.trim();
+        const pair = `[${u},${v}]`;
+        
+        if (!edgeMap.has(pair)) {
+          // Determine edge color based on node topics
+          const uNode = nodesData.find(n => n.id === u);
+          const vNode = nodesData.find(n => n.id === v);
+          const topic1 = uNode?.metadata?.topic || 'Unknown';
+          const topic2 = vNode?.metadata?.topic || 'Unknown';
+          const isSameTopic = topic1 === topic2;
+          
+          // Blue for attraction (same-topic), red for repulsion (cross-topic)
+          const edgeColorHex = isSameTopic ? '#4488ff' : '#ff4444';
+          const material = new THREE.LineBasicMaterial({ color: edgeColorHex, linewidth: 1.5 });
+          
+          // Points in node coordinates
+          const uPos = nodesData.find(n => n.id === u)?.position || [0, 0, 0];
+          const vPos = nodesData.find(n => n.id === v)?.position || [0, 0, 0];
+          
+          const points = [new THREE.Vector3(...uPos), new THREE.Vector3(...vPos)];
+          const geometry = new THREE.BufferGeometry({ attributes: { position: new THREE.Float32BufferAttribute([...points.flatMap(p => p)], 3) } });
+          const line = new THREE.Line(geometry, material);
+          group.add(line);
+          
+          edgeMap.set(pair, { mesh: line, isAttraction: isSameTopic });
+        }
+      });
+      
+      // Add shockwave meshes (invisible expanding spheres)
+      nodesData.forEach(node => {
+        const shockwire = new THREE.Mesh(shockwaveGeo, new THREE.MeshBasicMaterial({ 
+          color: 0x6aaaff, 
+          transparent: true, 
+          opacity: 0
+        }));
+        group.add(shockwire);
+        node.shockwaveMesh = shockwire;
+      });
+      
+      scene.add(group);
+    }
+    
+    function updateEdgeCount() {
+      // Edge count is displayed when lattice loads, no separate update needed
+    }
+    
+    // Raycaster for click detection
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    
+    function onMouseClick(event) {
+      // Normalize mouse position to -1..+1
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+      
+      raycaster.setFromCamera(mouse, camera);
+      
+      const intersects = raycaster.intersectObjects(scene.children, true);
+      
+      if (intersects.length > 0) {
+        // Check if we hit a shockwave marker on any object
+        for (const hit of intersects) {
+          if (hit.object.userData.isShockwave || hit.object.parent?.userData?.isShockwave) {
+            const sphereMesh = hit.object;
+            if (!sphereMesh.userData.isShockwave && sphereMesh.parent?.userData?.isShockwave) {
+              sphereMesh = sphereMesh.parent;
+            }
+            // Trigger shockwave at the center of this node
+            triggerShockwave(sphereMesh.position);
+            break;
+          }
+        }
+      } else {
+        // Clicked empty space: trigger shockwave at cursor position
+        const clickPos = raycaster.ray.direction.clone().multiplyScalar(raycaster.ray.origin.distanceTo(camera.position) + 50).add(raycaster.ray.origin);
+        triggerShockwave(clickPos);
+      }
+    }
+    
+    window.addEventListener('click', onMouseClick);
+    
+    function triggerShockwave(position) {
+      // Expand shockwave at position
+      const expandAmount = 1.5;
+      
+      nodesData.forEach(node => {
+        const diff = node.position.clone().sub(position).toArray();
+        const dist = Math.sqrt(diff.reduce((sum, d) => sum + d * d, 0));
+        
+        if (dist < 45) { // Shockwave effective radius
+          // Calculate phase offset based on distance
+          const maxDist = 45;
+          const normalizedDist = Math.max(0, 1 - dist / maxDist);
+          
+          node.shockwaveRadius = expandedAmount * normalizedDist + expandAmount;
+        } else {
+          node.shockwaveRadius = 0;
+        }
+      });
+    }
+    
+    // Animation loop
+    const clock = new THREE.Clock();
+    let lastShockwaveTime = 0;
+    
+    function animate() {
+      requestAnimationFrame(animate);
+      
+      const delta = clock.getDelta();
+      const time = clock.getElapsedTime();
+      
+      controls.update();
+      
+      // Animate shockwaves: expand then fade
+      nodesData.forEach(node => {
+        if (node.shockwaveRadius > 0) {
+          node.shockwaveMesh.scale.setScalar(1 + node.shockwaveRadius * 0.5);
+          node.shockwire.material.opacity = 0.4 * node.shockwaveRadius;
+          
+          // Increase node emission during shockwave
+          const targetEmission = Math.min(1, (node.amplitude || 0.5) + node.shockwaveRadius * 0.5);
+          if (targetEmission !== node.material.emissiveIntensity) {
+            node.material.emissiveIntensity += (targetEmission - node.material.emissiveIntensity) * delta * 3;
+          }
+        } else {
+          // Reset shockwave mesh scale/opacity after a moment
+          if (node.shockwire.scale.x > 1.05) {
+            node.shockwire.scale.x -= delta * 2;
+          }
+          if (node.shockwire.material.opacity > 0) {
+            node.shockwire.material.opacity -= delta * 1.5;
+          }
+          
+          // Reset node emission slowly
+          const targetEmission = Math.max(0.3, (node.amplitude || 0.5));
+          if (targetEmission !== node.material.emissiveIntensity) {
+            node.material.emissiveIntensity += (targetEmission - node.material.emissiveIntensity) * delta * 1.5;
+          }
+        }
+      });
+      
+      // Hide click hint after animation
+      document.getElementById('click-hint').style.opacity = Math.max(0, 0.8 - time / 4);
+      
+      renderer.render(scene, camera);
+    }
+    
+    // Handle resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    
+    // Load and start
+    loadLattice();
+    animate();
+  </script>
+</body>
+</html>

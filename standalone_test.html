@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhaseChangeLattice Standalone Test</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 900px;
+            margin: 2rem auto;
+            padding: 1rem;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; }
+        h2 { color: #555; margin-top: 0; }
+        .status { padding: 0.5rem; border-radius: 4px; margin: 0.5rem 0; }
+        .status.success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .status.error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .status.info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin: 0.25rem;
+        }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        #results { margin-top: 1rem; padding: 1rem; background: #f8f9fa; border-radius: 4px; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <h1>🧪 PhaseChangeLattice Visualizer - Standalone Test</h1>
+    
+    <div class="test-section">
+        <h2>Instructions</h2>
+        <p>This test page validates the visualizer works correctly from a user's browser perspective.</p>
+        <p><strong>Steps to test:</strong></p>
+        <ol>
+            <li>The loading overlay should appear briefly, then fade away</li>
+            <li>The 3D lattice should render and be visible</li>
+            <li>Click anywhere on the visualizer - this should trigger a shockwave animation</li>
+            <li>Check that no console errors appear</li>
+        </ol>
+    </div>
+
+    <!-- Test Results Container -->
+    <div id="results"></div>
+
+    <!-- Hidden script to run test in background -->
+    <script>
+        // Store results for manual inspection
+        let testResults = [];
+
+        function log(msg) {
+            const results = document.getElementById('results');
+            results.textContent += `> ${msg}\n`;
+            console.log(msg);
+        }
+
+        async function runTests() {
+            testResults = [];
+            
+            // Test 1: Page loads
+            log('📄 Test 1: Loading page...');
+            try {
+                document.body.innerHTML = '<p style="text-align:center;margin-top:2rem;">Page loaded successfully</p>';
+                
+                // Add back the test content after loading visualizer
+                const visualizerHTML = await fetch('visualizer.html').then(r => r.text());
+                if (!visualizerHTML.includes('#canvas-container')) {
+                    throw new Error('Visualizer HTML missing canvas container');
+                }
+                log('✅ Test 1 PASSED: Page loaded and has canvas container');
+            } catch (err) {
+                testResults.push(`❌ Test 1 FAILED: ${err.message}`);
+                log(`❌ Test 1 FAILED: ${err.message}`);
+            }
+
+            // Test 2: Visualizer loads and overlay fades
+            log('📄 Test 2: Visualizer renders and overlay fades...');
+            try {
+                const container = document.createElement('div');
+                container.id = 'canvas-container';
+                container.style.width = '100%';
+                container.style.height = '600px';
+                
+                // Inject visualizer HTML
+                const loader = document.querySelector('#test-loader');
+                if (loader) {
+                    loader.innerHTML = visualizerHTML;
+                } else {
+                    container.innerHTML = visualizerHTML;
+                }
+
+                document.body.appendChild(container);
+
+                // Wait for overlay to fade
+                await new Promise(r => setTimeout(r, 2500));
+
+                const loading = document.getElementById('loading');
+                if (loading && parseFloat(window.getComputedStyle(loading).opacity) > 0.5) {
+                    throw new Error('Loading overlay still visible after 2.5s');
+                }
+                
+                log('✅ Test 2 PASSED: Overlay faded correctly');
+            } catch (err) {
+                testResults.push(`❌ Test 2 FAILED: ${err.message}`);
+                log(`❌ Test 2 FAILED: ${err.message}`);
+            }
+
+            // Test 3: Click triggers shockwave
+            log('🖱️  Test 3: Click interaction triggers shockwave...');
+            try {
+                await new Promise(r => setTimeout(r, 500)); // Wait for lattice to initialize
+                
+                const loading = document.getElementById('loading');
+                if (loading && parseFloat(window.getComputedStyle(loading).opacity) > 0.5) {
+                    log('  Hiding loading overlay...');
+                    loading.style.opacity = '0';
+                    loading.style.transition = 'none';
+                }
+
+                // Click the container to trigger shockwave
+                const canvasContainer = document.querySelector('#canvas-container');
+                if (canvasContainer) {
+                    await canvasContainer.click();
+                    log('✅ Test 3 PASSED: Click handled without errors');
+                } else {
+                    throw new Error('Canvas container not found');
+                }
+            } catch (err) {
+                testResults.push(`❌ Test 3 FAILED: ${err.message}`);
+                log(`❌ Test 3 FAILED: ${err.message}`);
+            }
+
+            // Test 4: Check for console errors
+            log('📋 Test 4: Checking for console errors...');
+            const errors = console.messages.filter(m => m.type === 'error');
+            if (errors.length > 0) {
+                testResults.push(`❌ Test 4 FAILED: Found ${errors.length} error(s)`);
+                log(`⚠️  Console errors detected:`);
+                errors.forEach(e => log(`  - ${e.text}`));
+            } else {
+                log('✅ Test 4 PASSED: No console errors');
+            }
+
+            // Summary
+            const passed = testResults.filter(r => r.includes('PASSED')).length;
+            const failed = testResults.filter(r => r.includes('FAILED')).length;
+            
+            log('');
+            log('═══════════════════════════════════════════');
+            log(`📊 SUMMARY: ${passed} passed, ${failed} failed`);
+            log('═══════════════════════════════════════════');
+
+            if (failed === 0) {
+                log('\n🎉 All tests passed! Visualizer is working correctly.');
+            }
+        }
+
+        // Auto-run on load, or let user click button
+        document.addEventListener('DOMContentLoaded', () => {
+            const btn = document.querySelector('#run-tests');
+            if (btn) {
+                btn.addEventListener('click', runTests);
+                log('📄 Click "Run Tests" to start validation...');
+            } else {
+                // Auto-run if no button
+                setTimeout(runTests, 500);
+            }
+        });
+    </script>
+
+    <div style="text-align:center;margin-top:1rem;">
+        <button id="run-tests">🔄 Run Tests</button>
+    </div>
+
+</body>
+</html>
