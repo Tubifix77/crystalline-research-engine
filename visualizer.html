@@ -1,527 +1,270 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Crystalline Research Engine - Lattice Visualizer</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: 'Segoe UI', system-ui, sans-serif;
-            background: #0a0a1a;
-            color: #e0e0ff;
-            overflow: hidden;
-            height: 100vh;
-        }
-        #canvas-container {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
-        }
-        #loading-overlay {
-            position: absolute;
-            inset: 0;
-            background: rgba(10, 10, 26, 0.95);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 1000;
-            pointer-events: auto;
-        }
-        #loading-overlay.hidden {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-        }
-        #loading-spinner {
-            width: 60px;
-            height: 60px;
-            border: 4px solid rgba(100, 150, 255, 0.3);
-            border-top-color: #6496ff;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin-bottom: 20px;
-        }
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-        #loading-text {
-            font-size: 1.2rem;
-            color: #8eaaff;
-            letter-spacing: 2px;
-            text-shadow: 0 0 20px rgba(100, 150, 255, 0.5);
-        }
-        #loading-error {
-            display: none;
-            font-size: 1rem;
-            color: #ff6b6b;
-            margin-top: 10px;
-            text-align: center;
-            padding: 20px;
-            max-width: 500px;
-        }
-        #controls {
-            position: absolute;
-            bottom: 30px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(15, 25, 50, 0.85);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(100, 150, 255, 0.3);
-            border-radius: 12px;
-            padding: 16px 24px;
-            display: flex;
-            gap: 24px;
-            align-items: center;
-            z-index: 500;
-            opacity: 0;
-            transition: opacity 0.4s ease;
-        }
-        #controls.visible {
-            opacity: 1;
-        }
-        .control-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        input[type="range"] {
-            width: 120px;
-            accent-color: #6496ff;
-        }
-        button {
-            background: linear-gradient(135deg, #6496ff 0%, #4a7aff 100%);
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 0.85rem;
-            font-weight: 500;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        button:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(100, 150, 255, 0.4);
-        }
-        button:active {
-            transform: translateY(0);
-        }
-        .stat-box {
-            font-family: 'Courier New', monospace;
-            font-size: 0.9rem;
-            color: #8eaaff;
-            min-width: 70px;
-            text-align: center;
-        }
-        #console-container {
-            position: absolute;
-            top: 10px;
-            left: 10px;
-            right: 10px;
-            background: rgba(5, 10, 20, 0.85);
-            border: 1px solid rgba(100, 150, 255, 0.3);
-            border-radius: 8px;
-            padding: 10px;
-            font-family: 'Courier New', monospace;
-            font-size: 0.75rem;
-            max-height: 150px;
-            overflow-y: auto;
-            opacity: 0;
-            transition: opacity 0.3s ease;
-            z-index: 400;
-        }
-        #console-container.visible {
-            opacity: 1;
-        }
-        #console-container p {
-            margin: 2px 0;
-            padding: 2px;
-            border-radius: 3px;
-        }
-        .log-info { color: #6496ff; }
-        .log-warning { color: #ffa500; }
-        .log-error { color: #ff6b6b; }
-        .controls-toggle {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            background: rgba(20, 30, 60, 0.8);
-            border: 1px solid rgba(100, 150, 255, 0.3);
-            color: #8eaaff;
-            padding: 8px 12px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 0.75rem;
-            z-index: 450;
-        }
-        .controls-toggle:hover {
-            background: rgba(30, 40, 80, 0.9);
-        }
-        #node-count-display {
-            position: absolute;
-            top: 10px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(20, 30, 60, 0.8);
-            border: 1px solid rgba(100, 150, 255, 0.3);
-            color: #8eaaff;
-            padding: 6px 14px;
-            border-radius: 6px;
-            font-family: 'Courier New', monospace;
-            font-size: 0.8rem;
-            z-index: 450;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crystalline Research Engine — Lattice Visualizer</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    body { font-family: system-ui, sans-serif; color: #e0e7ff; background: #080d1c; }
+    #canvas-container { position: relative; width: 100vw; height: 100vh; }
+    #canvas-container canvas { display: block; width: 100%; height: 100%; }
+    #loading-overlay { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(8,13,28,.96); transition: opacity .25s; }
+    #loading-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    #loading-spinner { width: 44px; height: 44px; border: 3px solid #29395f; border-top-color: #75a7ff; border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-text { color: #a9c5ff; letter-spacing: .12em; font-size: .9rem; }
+    #loading-error { display: none; max-width: 620px; padding: 0 24px; color: #ff9a9a; text-align: center; line-height: 1.5; }
+    #hud { position: absolute; inset: 12px 12px auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; }
+    .panel { pointer-events: auto; padding: 10px 13px; border: 1px solid #31436b; border-radius: 9px; background: rgba(9,17,37,.82); backdrop-filter: blur(8px); color: #b9ccf8; font-size: 13px; }
+    #node-count-display { font-family: ui-monospace, monospace; }
+    button, input { accent-color: #78a7ff; }
+    button { border: 1px solid #45639b; border-radius: 6px; padding: 7px 10px; background: #20365f; color: white; cursor: pointer; }
+    button:hover { background: #2d4b80; }
+    #controls { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: none; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; width: min(94vw, 780px); }
+    #controls.visible { display: flex; }
+    #controls-toggle { position: absolute; top: 12px; right: 12px; z-index: 5; }
+    #details { position: absolute; left: 12px; bottom: 14px; max-width: min(340px, 85vw); display: none; line-height: 1.45; }
+    #details.visible { display: block; }
+    .muted { color: #8297c5; }
+    @media (max-width: 600px) { #controls { bottom: 10px; } #controls .panel { width: 100%; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
-    <div id="canvas-container">
-        <div id="loading-overlay">
-            <div id="loading-spinner"></div>
-            <div id="loading-text">INITIALIZING VISUALIZER</div>
-            <div id="loading-error"></div>
-        </div>
-        
-        <div id="console-container"></div>
-        <button class="controls-toggle" id="controls-toggle">Controls: OFF</button>
-        <div id="node-count-display">Nodes: --</div>
-        
-        <div id="controls" style="opacity: 0;">
-            <div class="control-group">
-                <label>Time Scale:</label>
-                <input type="range" id="time-scale" min="0.5" max="3" step="0.1" value="1">
-                <span id="time-scale-value">1.0x</span>
-            </div>
-            <div class="control-group">
-                <button id="reset-view">Reset View</button>
-                <button id="random-shocks">Random Shocks</button>
-                <button id="toggle-edges">Toggle Edges</button>
-                <button id="toggle-wireframe">Wireframe</button>
-            </div>
-            <div class="stat-box" id="node-count-display-inline">Nodes: --</div>
-        </div>
+  <main id="canvas-container">
+    <div id="loading-overlay">
+      <div id="loading-spinner"></div>
+      <div id="loading-text">INITIALIZING VISUALIZER</div>
+      <div id="loading-error"></div>
     </div>
+    <div id="hud">
+      <div class="panel" id="node-count-display">Nodes: — · Edges: —</div>
+      <button id="controls-toggle" type="button">Controls</button>
+    </div>
+    <section id="controls" class="panel" aria-label="Visualizer controls">
+      <label>Time scale <input id="time-scale" type="range" min="0" max="3" step=".1" value="1"></label>
+      <span id="time-scale-value">1.0×</span>
+      <button id="reset-view" type="button">Reset view</button>
+      <button id="random-shocks" type="button">Random shock</button>
+      <button id="toggle-edges" type="button">Hide edges</button>
+      <button id="toggle-wireframe" type="button">Wireframe</button>
+    </section>
+    <section id="details" class="panel" aria-live="polite"></section>
+  </main>
 
-    <script>
-        let scene, camera, renderer, clock, nodesData = [], edgesData = [], shockwaveGeometries = [], 
-            animationTime = 0, timeScale = 1, showEdges = true, useWireframe = false;
-        let raycaster, mouse, nodeSprites = [];
-        
-        const colorMap = {
-            'Quantum': '#00FFFF',      // Cyan for Quantum
-            'CRISPR': '#32CD32',       // Green for CRISPR
-            'Batteries': '#FF8C00',    // Orange for Batteries
-            'Contradiction': '#DC143C' // Red for Contradiction
-        };
+  <script>
+  (() => {
+    'use strict';
+    const container = document.getElementById('canvas-container');
+    const overlay = document.getElementById('loading-overlay');
+    const loadingText = document.getElementById('loading-text');
+    const loadingError = document.getElementById('loading-error');
+    const details = document.getElementById('details');
+    let scene, camera, renderer, clock, raycaster, pointer, nodeGroup;
+    let nodes = [], edges = [], pulses = [];
+    let timeScale = 1, showEdges = true, wireframe = false;
+    const topicColors = [
+      { match: /quantum/i, color: 0x20d9ed },
+      { match: /crispr|gene|genetic/i, color: 0x55d68b },
+      { match: /batter|energy/i, color: 0xffa34d },
+      { match: /contradiction|paradox/i, color: 0xff526d }
+    ];
+    const colorFor = topic => (topicColors.find(x => x.match.test(topic || '')) || {color:0x9bafff}).color;
+    const vectorFrom = value => Array.isArray(value) ? new THREE.Vector3(...value.slice(0,3).map(Number)) : new THREE.Vector3(Number(value?.x)||0, Number(value?.y)||0, Number(value?.z)||0);
 
-        const log = (level, message) => {
-            const container = document.getElementById('console-container');
-            if (!container.classList.contains('visible')) return;
-            const p = document.createElement('p');
-            p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
-            p.className = `log-${level}`;
-            container.appendChild(p);
-            container.scrollTop = container.scrollHeight;
-        };
+    function normalizeEdges(raw, nodeList) {
+      if (Array.isArray(raw)) return raw.map(e => Array.isArray(e) ? e : [e.source ?? e.from, e.target ?? e.to]);
+      if (raw && typeof raw === 'object') {
+        return Object.entries(raw).map(([key]) => {
+          const parts = key.split(/→|->|,/).map(x => x.trim());
+          return parts.length >= 2 ? parts.slice(0,2) : [];
+        }).filter(e => e.length === 2);
+      }
+      return [];
+    }
 
-        const init = async () => {
-            try {
-                // Wait a moment for styles to apply
-                await new Promise(r => setTimeout(r, 50));
-                
-                scene = new THREE.Scene();
-                camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-                renderer.setSize(window.innerWidth, window.innerHeight);
-                renderer.setPixelRatio(window.devicePixelRatio);
-                
-                camera.position.set(0, 0, 25);
-                camera.lookAt(0, 0, 0);
-                
-                scene.background = new THREE.Color('#0a0a1a');
-                renderer.domElement.style.display = 'block';
-                document.getElementById('canvas-container').appendChild(renderer.domElement);
-                
-                clock = new THREE.Clock();
-                
-                raycaster = new THREE.Raycaster();
-                mouse = new THREE.Vector2();
-                
-                // Create shockwave geometry - define this once before node creation
-                const shockwaveGeometry = new THREE.SphereGeometry(0.8, 16, 16);
-                
-                // Wait for JSON to load
-                document.getElementById('loading-text').textContent = "LOADING LATTICE DATA";
-                
-                try {
-                    const response = await fetch('lattice_state.json');
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    
-                    let data = await response.json();
-                    
-                    // Convert tuple keys to arrow string notation
-                    nodesData = Object.entries(data['node_embedding'] || {})
-                        .map(([key, [x, y, z]], i) => ({
-                            id: i,
-                            position: new THREE.Vector3(x, y, z),
-                            topic: key.substring(key.indexOf('(') + 1, key.lastIndexOf(')'), 0).trim() || 'Unknown',
-                            embedding: data['node_embedding'][key],
-                            shockwaveMesh: new THREE.Mesh(shockwaveGeometry, 
-                                new THREE.MeshBasicMaterial({ color: colorMap[key] || '#ffffff' })),
-                            shockwire: null
-                        }));
-                    
-                    edgesData = data.edge_list || [];
-                    
-                    document.getElementById('loading-text').textContent = "BUILDING LATTICE";
-                    await createNodesAndEdges();
-                    setupEvents();
-                    camera.position.set(0, 0, 25);
-                    camera.lookAt(0, 0, 0);
-                    
-                } catch (err) {
-                    throw new Error("Failed to load lattice_state.json");
-                } finally {
-                    document.getElementById('loading-spinner').style.display = 'none';
-                    const overlay = document.getElementById('loading-overlay');
-                    overlay.classList.add('hidden');
-                }
-                
-            } catch (err) {
-                const overlay = document.getElementById('loading-overlay');
-                document.getElementById('loading-text').textContent = "ERROR";
-                document.getElementById('loading-error').style.display = 'block';
-                document.getElementById('loading-error').textContent = `Failed to initialize: ${err.message}`;
-                throw err;
-            }
-        };
+    function makeLabel(text, color) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'bold 34px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#000000'; ctx.shadowBlur = 8;
+      const label = String(text || 'Untitled');
+      ctx.fillText(label.length > 26 ? label.slice(0,23) + '…' : label, 256, 64, 490);
+      const texture = new THREE.CanvasTexture(canvas);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map:texture, transparent:true, depthWrite:false}));
+      sprite.scale.set(5.2, 1.3, 1);
+      return sprite;
+    }
 
-        const createNodesAndEdges = async () => {
-            nodesData.forEach(node => {
-                scene.add(node.shockwaveMesh);
-                
-                // Create label sprite with click handler
-                const canvas = document.createElement('canvas');
-                canvas.width = 32;
-                canvas.height = 32;
-                const ctx = canvas.getContext('2d');
-                ctx.font = 'bold 24px sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = 'white';
-                ctx.fillText('A', 16, 16);
-                
-                const spriteMaterial = new THREE.SpriteMaterial({ 
-                    map: new THREE.CanvasTexture(canvas),
-                    color: 0xffffff, transparent: true, opacity: 0.9 
-                });
-                const sprite = new THREE.Sprite(spriteMaterial);
-                sprite.position.copy(node.position).y += 1.2;
-                sprite.scale.set(1.5, 0.8, 1);
-                sprite.userData = { node: node };
-                scene.add(sprite);
-                nodeSprites.push(sprite);
-            });
+    function addPulse(position, color=0x75a7ff) {
+      const geometry = new THREE.RingGeometry(0.35, 0.48, 48);
+      const material = new THREE.MeshBasicMaterial({color, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false});
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.copy(position);
+      mesh.lookAt(camera.position);
+      scene.add(mesh);
+      pulses.push({mesh, age:0, duration:1.15});
+    }
 
-            edgesData.forEach(([fromId, toId]) => {
-                const fromNode = nodesData[fromId];
-                const toNode = nodesData[toId];
-                
-                const distance = fromNode.position.distanceTo(toNode.position);
-                const tubeGeometry = new THREE.TubeGeometry(
-                    new THREE.CatmullRomCurve3([
-                        fromNode.position,
-                        toNode.position,
-                        toNode.position.clone().add(fromNode.position.clone().sub(toNode.position).multiplyScalar(0.5)),
-                        fromNode.position
-                    ]), 20, distance * 0.15, 8, false);
-                const tubeMaterial = new THREE.LineBasicMaterial({ color: 0x6496ff });
-                const tubeMesh = new THREE.Line(tubeGeometry, tubeMaterial);
-                
-                scene.add(tubeMesh);
-                fromNode.shockwire = tubeMesh; // Properly assign shockwire
-            });
-        };
+    function showNodeDetails(node) {
+      details.innerHTML = '';
+      const heading = document.createElement('strong');
+      heading.textContent = node.label || node.id;
+      const meta = document.createElement('div');
+      meta.className = 'muted';
+      meta.textContent = 'ID: ' + node.id + ' · Topic: ' + (node.topic || 'Unclassified');
+      details.append(heading, meta);
+      details.classList.add('visible');
+    }
 
-        const setupEvents = () => {
-            const toggleBtn = document.getElementById('controls-toggle');
-            
-            const onClick = (event) => {
-                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-                
-                raycaster.setFromCamera(mouse, camera);
-                const intersects = raycaster.intersectObjects(scene.children);
-                
-                for (const intersect of intersects) {
-                    if (intersect.object.userData.node) {
-                        scene.remove(intersect.object);
-                        nodesData.find(n => n.id === intersect.object.userData.node.id).shockwire.visible = false;
-                        
-                        const nodeIndex = nodesData.findIndex(n => n.id === intersect.object.userData.node.id);
-                        const newNodeId = Math.max(...nodesData.map(n => n.id));
-                        const newNode = {
-                            id: newNodeId,
-                            position: new THREE.Vector3(10, 5, 8),
-                            topic: 'New Shock',
-                            embedding: [0.5, -0.3, 0.2],
-                            shockwaveMesh: new THREE.Mesh(shockwaveGeometry, 
-                                new THREE.MeshBasicMaterial({ color: 0xffaa00 })),
-                            shockwire: null
-                        };
-                        
-                        nodesData.splice(nodeIndex, 1, newNode);
-                        scene.add(newNode.shockwaveMesh);
-                        
-                        const spriteMat = new THREE.SpriteMaterial({ 
-                            map: new THREE.CanvasTexture(document.createElement('canvas')).map, // Use placeholder canvas
-                            color: 0xffaa00, transparent: true, opacity: 0.9 
-                        });
-                        const sprite = new THREE.Sprite(spriteMat);
-                        sprite.position.copy(newNode.position).y += 1.2;
-                        sprite.scale.set(1.5, 0.8, 1);
-                        sprite.userData = { node: newNode };
-                        scene.add(sprite);
-                        nodeSprites.push(sprite);
-                        
-                        log('info', 'Shockwave created at clicked position');
-                        
-                        break;
-                    } else if (intersect.object.geometry && intersect.object.geometry.type === 'TubeGeometry') {
-                        const fromNode = nodesData.find(n => n.shockwire === intersect.object);
-                        if (fromNode) fromNode.shockwire.visible = true;
-                        break;
-                    }
-                }
-            };
+    function buildGraph(data) {
+      const rawNodes = Array.isArray(data.nodes) ? data.nodes :
+        Object.entries(data.node_embedding || {}).map(([id, value]) => ({id, position:Array.isArray(value) ? value.slice(0,3) : value}));
+      if (!rawNodes.length) throw new Error('The lattice data contains no nodes. Expected a non-empty "nodes" array or "node_embedding" object.');
 
-            renderer.domElement.addEventListener('pointerdown', onClick);
+      const rawEdges = normalizeEdges(data.edges ?? data.edge_list, rawNodes);
+      const positions = rawNodes.map(n => vectorFrom(n.position || n.coordinates || n.embedding?.slice?.(0,3)));
+      const maxAbs = Math.max(1, ...positions.flatMap(p => [Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
+      const scale = maxAbs < 2 ? 18 : (maxAbs > 35 ? 18/maxAbs : 1);
+      nodeGroup = new THREE.Group();
+      scene.add(nodeGroup);
 
-            document.getElementById('reset-view').addEventListener('click', () => {
-                camera.position.set(0, 0, 25);
-                camera.lookAt(0, 0, 0);
-                clock.start();
-                clock.elapsedTime = 0;
-                log('info', 'View reset');
-            });
+      nodes = rawNodes.map((raw, i) => {
+        const id = String(raw.id ?? i);
+        const topic = String(raw.metadata?.topic ?? raw.topic ?? raw.category ?? 'Unclassified');
+        const label = String(raw.label ?? raw.name ?? id);
+        const position = positions[i].multiplyScalar(scale);
+        const material = new THREE.MeshStandardMaterial({color:colorFor(topic), roughness:.32, metalness:.25, emissive:colorFor(topic), emissiveIntensity:.13, wireframe});
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(.48, 24, 18), material);
+        mesh.position.copy(position);
+        mesh.userData.nodeId = id;
+        nodeGroup.add(mesh);
+        const sprite = makeLabel(label, colorFor(topic));
+        sprite.position.copy(position).add(new THREE.Vector3(0, .95, 0));
+        nodeGroup.add(sprite);
+        return {id, topic, label, position, mesh, sprite, raw};
+      });
 
-            document.getElementById('random-shocks').addEventListener('click', () => {
-                const node = nodesData[Math.floor(Math.random() * nodesData.length)];
-                const offset = new THREE.Vector3(
-                    Math.random() * 8 - 4,
-                    Math.random() * 6 - 3,
-                    Math.random() * 6 - 3
-                );
-                node.position.add(offset);
-                
-                if (node.shockwire) {
-                    const toNode = nodesData.find(n => n.shockwire === node.shockwire);
-                    if (toNode) {
-                        const distance = node.position.distanceTo(toNode.position);
-                        const curve = new THREE.CatmullRomCurve3([
-                            node.position,
-                            toNode.position,
-                            toNode.position.clone().add(node.position.clone().sub(toNode.position).multiplyScalar(0.5)),
-                            node.position
-                        ]);
-                        node.shockwire.geometry.dispose();
-                        node.shockwire.geometry = new THREE.TubeGeometry(curve, 20, distance * 0.15, 8, false);
-                    }
-                }
-                
-                log('info', `Shockwave triggered at ${node.position.x.toFixed(1)},${node.position.z.toFixed(1)}`);
-            });
+      const byId = new Map(nodes.map(n => [n.id,n]));
+      edges = [];
+      rawEdges.forEach(pair => {
+        if (!pair || pair.length < 2) return;
+        const a = byId.get(String(pair[0])) || nodes[Number(pair[0])];
+        const b = byId.get(String(pair[1])) || nodes[Number(pair[1])];
+        if (!a || !b || a === b) return;
+        const geometry = new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
+        const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({color:0x526fa9, transparent:true, opacity:.58}));
+        nodeGroup.add(line);
+        edges.push(line);
+      });
+      const count = 'Nodes: ' + nodes.length + ' · Edges: ' + edges.length;
+      document.getElementById('node-count-display').textContent = count;
+      document.getElementById('node-count-inline')?.replaceChildren(document.createTextNode(count));
+    }
 
-            document.getElementById('toggle-edges').addEventListener('click', () => {
-                showEdges = !showEdges;
-                edgesData.forEach(([fromId, toId]) => {
-                    const fromNode = nodesData[fromId];
-                    const toNode = nodesData[toId];
-                    if (fromNode.shockwire) fromNode.shockwire.visible = showEdges;
-                });
-                log('info', showEdges ? 'Edges shown' : 'Edges hidden');
-            });
+    function onPointerDown(event) {
+      if (event.target.closest('button, input, label, #controls, #details')) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(nodes.map(n => n.mesh), false)[0];
+      if (hit) {
+        const node = nodes.find(n => n.mesh === hit.object);
+        showNodeDetails(node);
+        addPulse(node.mesh.getWorldPosition(new THREE.Vector3()), colorFor(node.topic));
+      } else {
+        const plane = new THREE.Plane(new THREE.Vector3(0,0,1), 0);
+        const point = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+        if (point) addPulse(point);
+        details.classList.remove('visible');
+      }
+    }
 
-            document.getElementById('toggle-wireframe').addEventListener('click', () => {
-                useWireframe = !useWireframe;
-                nodesData.forEach(node => {
-                    node.shockwaveMesh.material.wireframe = useWireframe;
-                });
-                log('info', useWireframe ? 'Wireframe mode ON' : 'Wireframe mode OFF');
-            });
+    function bindControls() {
+      document.getElementById('controls-toggle').addEventListener('click', () => document.getElementById('controls').classList.toggle('visible'));
+      document.getElementById('time-scale').addEventListener('input', e => {
+        timeScale = Number(e.target.value);
+        document.getElementById('time-scale-value').textContent = timeScale.toFixed(1) + '×';
+      });
+      document.getElementById('reset-view').addEventListener('click', () => {
+        camera.position.set(0,0,34); camera.lookAt(0,0,0); nodeGroup.rotation.set(0,0,0);
+      });
+      document.getElementById('random-shocks').addEventListener('click', () => {
+        if (!nodes.length) return;
+        const node = nodes[Math.floor(Math.random()*nodes.length)];
+        addPulse(node.mesh.getWorldPosition(new THREE.Vector3()), colorFor(node.topic));
+      });
+      document.getElementById('toggle-edges').addEventListener('click', e => {
+        showEdges = !showEdges; edges.forEach(edge => edge.visible = showEdges);
+        e.currentTarget.textContent = showEdges ? 'Hide edges' : 'Show edges';
+      });
+      document.getElementById('toggle-wireframe').addEventListener('click', e => {
+        wireframe = !wireframe; nodes.forEach(n => n.mesh.material.wireframe = wireframe);
+        e.currentTarget.textContent = wireframe ? 'Solid nodes' : 'Wireframe';
+      });
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth/window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth,window.innerHeight);
+      });
+    }
 
-            document.getElementById('time-scale').addEventListener('input', (e) => {
-                timeScale = parseFloat(e.target.value);
-                document.getElementById('time-scale-value').textContent = timeScale.toFixed(1) + 'x';
-            });
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), .05) * timeScale;
+      nodeGroup.rotation.y += delta * .055;
+      for (let i=pulses.length-1;i>=0;i--) {
+        const pulse = pulses[i]; pulse.age += delta;
+        const t = Math.min(1,pulse.age/pulse.duration);
+        pulse.mesh.scale.setScalar(.6 + t*8);
+        pulse.mesh.material.opacity = .9*(1-t);
+        if (t >= 1) {
+          scene.remove(pulse.mesh); pulse.mesh.geometry.dispose(); pulse.mesh.material.dispose();
+          pulses.splice(i,1);
+        }
+      }
+      renderer.render(scene,camera);
+    }
 
-            toggleBtn.addEventListener('click', () => {
-                const controls = document.getElementById('controls');
-                toggleBtn.textContent = controls.classList.contains('visible') ? 'Controls: OFF' : 'Controls: ON';
-                controls.classList.toggle('visible');
-                document.getElementById('console-container').classList.toggle('visible');
-            });
+    async function init() {
+      if (!window.THREE) throw new Error('Three.js failed to load. Check your internet connection and reload.');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x080d1c);
+      camera = new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.1,1000);
+      camera.position.set(0,0,34);
+      renderer = new THREE.WebGLRenderer({antialias:true,alpha:false});
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
+      renderer.setSize(window.innerWidth,window.innerHeight);
+      container.insertBefore(renderer.domElement,overlay);
+      scene.add(new THREE.AmbientLight(0xffffff,.75));
+      const light = new THREE.PointLight(0x9dbdff,1.8);
+      light.position.set(10,12,22); scene.add(light);
+      raycaster = new THREE.Raycaster(); pointer = new THREE.Vector2(); clock = new THREE.Clock();
+      loadingText.textContent = 'LOADING LATTICE DATA';
+      const response = await fetch('./lattice_state.json');
+      if (!response.ok) throw new Error('Could not load lattice_state.json (HTTP ' + response.status + '). Start a local server in the repository folder with: python -m http.server 8000');
+      const data = await response.json();
+      buildGraph(data);
+      bindControls();
+      overlay.classList.add('hidden');
+      window.visualizerReady = true;
+      animate();
+    }
 
-            window.addEventListener('resize', () => {
-                camera.aspect = window.innerWidth / window.innerHeight;
-                camera.updateProjectionMatrix();
-                renderer.setSize(window.innerWidth, window.innerHeight);
-            });
-        };
-
-        const animate = (time) => {
-            requestAnimationFrame(animate);
-            
-            animationTime += clock.getDelta() * timeScale;
-            nodesData.forEach(node => {
-                node.position.lerpVectors(
-                    new THREE.Vector3(-5, 0, -5),
-                    new THREE.Vector3(5, 0, 5),
-                    0.02
-                );
-                
-                node.shockwaveMesh.rotation.y += 0.005;
-            });
-            
-            renderer.render(scene, camera);
-        };
-
-        // Create placeholder canvas for font texture
-        const fontPlaceholder = document.createElement('canvas');
-        fontPlaceholder.width = 32;
-        fontPlaceholder.height = 32;
-        const ctx = fontPlaceholder.getContext('2d');
-        ctx.font = 'bold 24px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'white';
-        ctx.fillText('A', 16, 16);
-
-        document.body.appendChild(fontPlaceholder);
-
-        const errorHandler = (event) => {
-            log('error', event.message || event.error?.message || String(event));
-        };
-
-        window.addEventListener('error', errorHandler);
-        console.error = (message, ...args) => {
-            if (!document.getElementById('loading-overlay').classList.contains('hidden')) return;
-            log('error', message + (args.join(' ') || ''));
-        };
-
-        document.querySelector('#loading-text').textContent = "INITIALIZING VISUALIZER";
-        
-        init().catch(err => {
-            console.error(err);
-            throw err;
-        });
-
-        animate(1);
-    </script>
+    init().catch(error => {
+      console.error('Visualizer initialization failed:',error);
+      document.getElementById('loading-spinner').style.display = 'none';
+      loadingText.textContent = 'VISUALIZER COULD NOT START';
+      loadingError.style.display = 'block';
+      loadingError.textContent = error.message + ' If you opened this as a file, run "python -m http.server 8000" in the project folder and visit http://localhost:8000/visualizer.html.';
+    });
+  })();
+  </script>
 </body>
 </html>
