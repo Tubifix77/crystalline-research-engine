@@ -12,7 +12,7 @@ A 3D crystalline lattice visualizer powered by Three.js with shockwave interacti
   - 🟧 **Orange** = Battery/energy topics
   - 🔴 **Red** = Paradoxes/contradictions
 - **Interactive Visualization** - Three.js is loaded from a CDN; an internet connection is required
-- **Local File Serving** - Serve via `file://` protocol or lightweight HTTP server
+- **Local Development** - Run with Python's lightweight HTTP server
 
 ## 📦 Installation
 
@@ -40,7 +40,7 @@ A 3D crystalline lattice visualizer powered by Three.js with shockwave interacti
 
 ## 🎮 Usage
 
-### Option 1: Local File Protocol (Offline)
+### Option 1: Lightweight HTTP Server
 
 ```bash
 python visualize.py --save lattice_state.json
@@ -50,7 +50,7 @@ python -m http.server 8000
 
 Serve the repository folder over HTTP (the visualizer fetches `lattice_state.json`):
 
-### Option 2: Lightweight HTTP Server
+### Option 2: Full Demo
 
 ```bash
 cd C:\Users\tuebo\OneDrive\repos\2
@@ -119,7 +119,7 @@ crystalline-research-engine/
 │   ├── interface.py         # HTML integration
 │   ├── ingestion_security.py
 │   └── utils.py
-├── visualizer.html          # Standalone 3D visualizer
+├── visualizer.html          # Three.js 3D visualizer
 ├── visualize.py             # Lattice builder and JSON exporter
 ├── demo.py                  # Quick demo script
 ├── test_visualizer.py       # Playwright tests
