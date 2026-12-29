@@ -1,10 +1,7 @@
 """Export PhaseChangeLattice state and serve 3D visualizer on localhost:8000."""
 
 import json
-import os
-from pathlib import Path
-
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+import argparse
 
 from cre.core_storage import PhaseChangeLattice
 from cre.embedding import embed_sentences
@@ -59,51 +56,19 @@ def save_lattice_state(lattice, path="lattice_state.json"):
     return path
 
 
-def main():
-    """Main entry point."""
-    # Build lattice from demo documents
-    DOCUMENTS = [
-        # --- Quantum Computing ---
-        ("qc_1", "Quantum", "Topological qubits use Majorana zero modes to protect quantum information against local environmental decoherence."),
-        ("qc_2", "Quantum", "Surface code quantum error correction scales fault-tolerant logical qubits across 2D superconducting processor lattices."),
-        ("qc_3", "Quantum", "Cryogenic dilution refrigerators maintain superconducting transmon qubits below 15 millikelvin to suppress thermal noise."),
-        ("qc_4", "Quantum", "Photonic quantum computing achieves room-temperature entanglement routing via integrated silicon nitride waveguides."),
-        ("qc_contra", "Quantum (Contradiction)", "Experimental evidence demonstrates that Majorana zero modes cannot sustain topological protection and suffer rapid decoherence."),
+def main(argv=None):
+    """Build and export the demo lattice without starting a web server."""
+    parser = argparse.ArgumentParser(description="Generate a Crystalline Research Engine lattice export.")
+    parser.add_argument(
+        "--output",
+        default="lattice_state.json",
+        help="Path for the generated JSON state (default: lattice_state.json).",
+    )
+    args = parser.parse_args(argv)
 
-        # --- CRISPR Gene Editing ---
-        ("bio_1", "CRISPR", "Clustered regularly interspaced short palindromic repeats guide Cas9 endonuclease to site-specific DNA cleavage in mammalian cells."),
-        ("bio_2", "CRISPR", "Base-editing systems convert C-to-T transitions using engineered cytosine deaminases without double-strand breaks."),
-        ("bio_3", "CRISPR", "Prime editing enables insertion, deletion and base substitution via reverse transcriptase fused to Cas9 nickase."),
-        ("bio_contra", "CRISPR (Contradiction)", "In vivo off-target effects exceed acceptable limits even with high-fidelity Cas9 variants."),
-
-        # --- Batteries/Energy ---
-        ("energy_1", "Batteries", "Solid-state batteries replace liquid electrolytes with ceramic or polymer materials to improve safety and energy density."),
-        ("energy_2", "Batteries", "Lithium-sulfur batteries achieve high specific capacity by converting sulfur cathodes and lithium metal anodes."),
-        ("energy_contra", "Batteries (Contradiction)", "Sodium-ion batteries outperform lithium-ion in cold climates due to lower plating risk on sodium anodes."),
-
-        # --- Contradictions ---
-        ("contra_1", "Direct Contradiction", "Quantum entanglement cannot exist simultaneously with local hidden variables under relativistic causality constraints."),
-        ("contra_2", "Direct Contradiction", "CRISPR editing efficiency increases with target GC-content, while off-targets decrease with increased PAM stringency thresholds."),
-    ]
-
-    print("Building PhaseChangeLattice with Ollama embeddings...")
+    print("Building PhaseChangeLattice with the available embedding backend...")
     lattice = build_lattice(DOCUMENTS)
-    
-    # Save to JSON for Three.js loading
-    save_lattice_state(lattice, "lattice_state.json")
-    
-    # Serve visualizer from project root
-    os.chdir(os.path.dirname(__file__))
-    server = HTTPServer(("", 8000), SimpleHTTPRequestHandler)
-    
-    print("\n🚀 Visualizer running at http://localhost:8000")
-    print("   Press Ctrl+C to stop\n")
-    
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nShutting down...")
-        server.shutdown()
+    save_lattice_state(lattice, args.output)
 
 
 if __name__ == "__main__":
