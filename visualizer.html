@@ -2,269 +2,271 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Crystalline Research Engine — Lattice Visualizer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b16">
+  <title>Crystalline Research Engine · Lattice Explorer</title>
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
-    body { font-family: system-ui, sans-serif; color: #e0e7ff; background: #080d1c; }
-    #canvas-container { position: relative; width: 100vw; height: 100vh; }
-    #canvas-container canvas { display: block; width: 100%; height: 100%; }
-    #loading-overlay { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(8,13,28,.96); transition: opacity .25s; }
-    #loading-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-    #loading-spinner { width: 44px; height: 44px; border: 3px solid #29395f; border-top-color: #75a7ff; border-radius: 50%; animation: spin .8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    #loading-text { color: #a9c5ff; letter-spacing: .12em; font-size: .9rem; }
-    #loading-error { display: none; max-width: 620px; padding: 0 24px; color: #ff9a9a; text-align: center; line-height: 1.5; }
-    #hud { position: absolute; inset: 12px 12px auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; }
-    .panel { pointer-events: auto; padding: 10px 13px; border: 1px solid #31436b; border-radius: 9px; background: rgba(9,17,37,.82); backdrop-filter: blur(8px); color: #b9ccf8; font-size: 13px; }
-    #node-count-display { font-family: ui-monospace, monospace; }
-    button, input { accent-color: #78a7ff; }
-    button { border: 1px solid #45639b; border-radius: 6px; padding: 7px 10px; background: #20365f; color: white; cursor: pointer; }
-    button:hover { background: #2d4b80; }
-    #controls { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: none; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; width: min(94vw, 780px); }
-    #controls.visible { display: flex; }
-    #controls-toggle { position: absolute; top: 12px; right: 12px; z-index: 5; }
-    #details { position: absolute; left: 12px; bottom: 14px; max-width: min(340px, 85vw); display: none; line-height: 1.45; }
-    #details.visible { display: block; }
-    .muted { color: #8297c5; }
-    @media (max-width: 600px) { #controls { bottom: 10px; } #controls .panel { width: 100%; } }
+    :root{color-scheme:dark;--bg:#070b16;--panel:rgba(12,19,37,.84);--line:rgba(139,166,224,.2);--muted:#8797b8;--text:#e9efff;--accent:#8db7ff}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    button,input{font:inherit}button{color:inherit;cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#111d36 0%,#090f20 42%,#060a14 100%)}
+    #stage canvas{display:block;width:100%;height:100%}
+    .glass{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0005;backdrop-filter:blur(16px)}
+    #topbar{position:fixed;z-index:3;top:18px;left:20px;right:20px;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;pointer-events:none}
+    #brand,#status,#toolbar,#inspector{pointer-events:auto}
+    #brand{padding:12px 16px;min-width:220px}
+    .eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8da8d9;font-weight:700}
+    h1{font-size:15px;letter-spacing:.035em;margin:3px 0 0;font-weight:650}
+    #status{padding:11px 14px;display:flex;gap:18px;align-items:center;color:#c5d3ef;font-size:12px}
+    .stat strong{display:block;color:#fff;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+    #toolbar{position:fixed;z-index:4;top:18px;right:20px;display:flex;gap:7px;transform:translateY(78px)}
+    .tool{border:1px solid var(--line);background:rgba(13,23,44,.88);padding:8px 11px;border-radius:8px;font-size:12px;color:#dce7ff}
+    .tool:hover,.tool[aria-pressed=true]{background:#263e68;border-color:#7398d6}
+    #left-rail{position:fixed;z-index:3;left:20px;top:112px;bottom:20px;width:210px;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+    #left-rail>*{pointer-events:auto}
+    .rail-card{padding:13px}
+    .section-title{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8fa4ca;font-weight:700;margin-bottom:10px}
+    #search{width:100%;background:#080f20;border:1px solid var(--line);border-radius:7px;color:#fff;padding:9px 10px;font-size:12px}
+    #topic-list{display:flex;flex-direction:column;gap:4px}
+    .topic{display:flex;align-items:center;gap:8px;width:100%;border:1px solid transparent;background:transparent;text-align:left;border-radius:7px;padding:7px 8px;color:#bdcbe5;font-size:12px}
+    .topic:hover,.topic.active{background:#1b2b49;border-color:#314a73;color:#fff}
+    .dot{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 10px currentColor}
+    .topic-count{margin-left:auto;color:#8294b7;font-variant-numeric:tabular-nums}
+    #hint{margin-top:auto;padding:11px 13px;color:#8495b7;font-size:11px;line-height:1.55}
+    #inspector{position:fixed;z-index:3;right:20px;top:112px;width:min(290px,calc(100vw - 40px));padding:16px;display:none}
+    #inspector.visible{display:block}
+    #inspector h2{font-size:15px;margin:3px 0 8px;overflow-wrap:anywhere}
+    #inspector p{font-size:12px;color:#aab9d6;margin:0 0 12px}
+    .meta-row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:8px 0;color:#8fa1c4;font-size:11px}
+    .meta-row strong{color:#dce7ff;font-weight:550;text-align:right}
+    #bottom{position:fixed;z-index:3;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:7px;align-items:center;padding:7px}
+    #bottom .tool{white-space:nowrap}
+    #loading{position:fixed;z-index:10;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:#070b16;transition:opacity .35s}
+    #loading.done{opacity:0;visibility:hidden;pointer-events:none}
+    .spinner{width:34px;height:34px;border:2px solid #293957;border-top-color:#92bbff;border-radius:50%;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    #loading-label{font-size:11px;letter-spacing:.18em;color:#a8bee7}
+    #error{display:none;max-width:560px;padding:14px 20px;color:#ffaaaa;text-align:center}
+    #empty{display:none;color:#91a2c2;font-size:11px;padding:7px 8px}
+    @media(max-width:760px){
+      #topbar{top:10px;left:10px;right:10px}#brand{min-width:0;padding:9px 11px}h1{font-size:13px}
+      #status{gap:10px;padding:8px 10px}.stat strong{font-size:14px}
+      #left-rail{left:10px;top:88px;bottom:68px;width:166px}
+      #hint{display:none}#inspector{right:10px;top:auto;bottom:68px;width:min(250px,calc(100vw - 190px))}
+      #toolbar{top:75px;right:10px;transform:none}#bottom{bottom:10px;max-width:calc(100vw - 20px);overflow-x:auto}
+      #bottom .tool{padding:7px 9px;font-size:11px}
+    }
+    @media(max-width:480px){#status .stat:last-child{display:none}#left-rail{width:142px}.rail-card{padding:9px}#inspector{width:calc(100vw - 164px);padding:11px}#inspector p{font-size:11px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
-  <main id="canvas-container">
-    <div id="loading-overlay">
-      <div id="loading-spinner"></div>
-      <div id="loading-text">INITIALIZING VISUALIZER</div>
-      <div id="loading-error"></div>
+  <main id="stage" aria-label="Interactive three-dimensional knowledge lattice"></main>
+  <header id="topbar">
+    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span style="color:#7f9dce">/ Explorer</span></h1></div>
+    <div id="status" class="glass" aria-live="polite">
+      <div class="stat"><strong id="node-count">—</strong>Nodes</div>
+      <div class="stat"><strong id="edge-count">—</strong>Connections</div>
+      <div class="stat"><strong id="topic-count">—</strong>Domains</div>
     </div>
-    <div id="hud">
-      <div class="panel" id="node-count-display">Nodes: — · Edges: —</div>
-      <button id="controls-toggle" type="button">Controls</button>
-    </div>
-    <section id="controls" class="panel" aria-label="Visualizer controls">
-      <label>Time scale <input id="time-scale" type="range" min="0" max="3" step=".1" value="1"></label>
-      <span id="time-scale-value">1.0×</span>
-      <button id="reset-view" type="button">Reset view</button>
-      <button id="random-shocks" type="button">Random shock</button>
-      <button id="toggle-edges" type="button">Hide edges</button>
-      <button id="toggle-wireframe" type="button">Wireframe</button>
+  </header>
+  <nav id="left-rail" aria-label="Lattice navigation">
+    <section class="rail-card glass">
+      <div class="section-title">Find a concept</div>
+      <input id="search" type="search" placeholder="Search nodes…" autocomplete="off" aria-label="Search concepts">
     </section>
-    <section id="details" class="panel" aria-live="polite"></section>
-  </main>
+    <section class="rail-card glass">
+      <div class="section-title">Research domains</div>
+      <div id="topic-list"></div><div id="empty">No matching concepts.</div>
+    </section>
+    <div id="hint" class="glass">Drag to orbit · Scroll to zoom<br>Click a node to inspect it<br>Press Esc to clear selection</div>
+  </nav>
+  <aside id="inspector" class="glass" aria-live="polite">
+    <div class="eyebrow">Selected knowledge node</div><h2 id="inspect-title"></h2><p id="inspect-topic"></p>
+    <div class="meta-row"><span>Identifier</span><strong id="inspect-id"></strong></div>
+    <div class="meta-row"><span>Connections</span><strong id="inspect-links"></strong></div>
+    <div class="meta-row"><span>Embedding</span><strong id="inspect-dim"></strong></div>
+  </aside>
+  <div id="toolbar">
+    <button class="tool" id="clear-filter" type="button">Show all domains</button>
+  </div>
+  <nav id="bottom" class="glass" aria-label="Visualization controls">
+    <button class="tool" id="reset" type="button">Reset view</button>
+    <button class="tool" id="edges" type="button" aria-pressed="true">Connections</button>
+    <button class="tool" id="labels" type="button" aria-pressed="true">Labels</button>
+    <button class="tool" id="motion" type="button" aria-pressed="true">Motion on</button>
+    <button class="tool" id="shock" type="button">Create ripple</button>
+  </nav>
+  <div id="loading"><div class="spinner" id="spinner"></div><div id="loading-label">FORMING THE LATTICE</div><div id="error"></div></div>
 
   <script>
   (() => {
     'use strict';
-    const container = document.getElementById('canvas-container');
-    const overlay = document.getElementById('loading-overlay');
-    const loadingText = document.getElementById('loading-text');
-    const loadingError = document.getElementById('loading-error');
-    const details = document.getElementById('details');
-    let scene, camera, renderer, clock, raycaster, pointer, nodeGroup;
-    let nodes = [], edges = [], pulses = [];
-    let timeScale = 1, showEdges = true, wireframe = false;
-    const topicColors = [
-      { match: /quantum/i, color: 0x20d9ed },
-      { match: /crispr|gene|genetic/i, color: 0x55d68b },
-      { match: /batter|energy/i, color: 0xffa34d },
-      { match: /contradiction|paradox/i, color: 0xff526d }
+    const $ = id => document.getElementById(id);
+    const stage = $('stage');
+    const palette = [
+      {test:/quantum/i,name:'Quantum',color:0x42d9ee,css:'#42d9ee'},
+      {test:/crispr|gene|genetic|bio/i,name:'CRISPR & genetics',color:0x5bdd9a,css:'#5bdd9a'},
+      {test:/batter|energy/i,name:'Energy & batteries',color:0xffae62,css:'#ffae62'},
+      {test:/contradiction|paradox/i,name:'Contradictions',color:0xff6685,css:'#ff6685'}
     ];
-    const colorFor = topic => (topicColors.find(x => x.match.test(topic || '')) || {color:0x9bafff}).color;
-    const vectorFrom = value => Array.isArray(value) ? new THREE.Vector3(...value.slice(0,3).map(Number)) : new THREE.Vector3(Number(value?.x)||0, Number(value?.y)||0, Number(value?.z)||0);
-
-    function normalizeEdges(raw, nodeList) {
-      if (Array.isArray(raw)) return raw.map(e => Array.isArray(e) ? e : [e.source ?? e.from, e.target ?? e.to]);
-      if (raw && typeof raw === 'object') {
-        return Object.entries(raw).map(([key]) => {
-          const parts = key.split(/→|->|,/).map(x => x.trim());
-          return parts.length >= 2 ? parts.slice(0,2) : [];
-        }).filter(e => e.length === 2);
-      }
+    const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
+    let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[];
+    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=true,frame=0;
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+    function vector(value){
+      if(Array.isArray(value))return new THREE.Vector3(Number(value[0])||0,Number(value[1])||0,Number(value[2])||0);
+      return new THREE.Vector3(Number(value?.x)||0,Number(value?.y)||0,Number(value?.z)||0);
+    }
+    function edgePairs(raw){
+      if(Array.isArray(raw))return raw.map(e=>Array.isArray(e)?{a:e[0],b:e[1],weight:1}:{a:e.source??e.from,b:e.target??e.to,weight:e.weight??e.stiffness??1});
+      if(raw&&typeof raw==='object')return Object.entries(raw).map(([key,weight])=>{
+        const parts=key.split(/→|->|,/).map(x=>x.trim());
+        return parts.length>=2?{a:parts[0],b:parts[1],weight:Number(weight)||0}:null;
+      }).filter(Boolean);
       return [];
     }
-
-    function makeLabel(text, color) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512; canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-      ctx.font = 'bold 34px system-ui, sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#000000'; ctx.shadowBlur = 8;
-      const label = String(text || 'Untitled');
-      ctx.fillText(label.length > 26 ? label.slice(0,23) + '…' : label, 256, 64, 490);
-      const texture = new THREE.CanvasTexture(canvas);
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map:texture, transparent:true, depthWrite:false}));
-      sprite.scale.set(5.2, 1.3, 1);
-      return sprite;
+    function createLabel(text){
+      const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+      const ctx=canvas.getContext('2d');ctx.font='600 34px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.shadowColor='#020611';ctx.shadowBlur=12;ctx.fillStyle='#f0f5ff';
+      const value=String(text||'Untitled');ctx.fillText(value.length>27?value.slice(0,24)+'…':value,256,64,490);
+      const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+      const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+      sprite.scale.set(4.6,1.15,1);return sprite;
     }
-
-    function addPulse(position, color=0x75a7ff) {
-      window.visualizerPulseCount = (window.visualizerPulseCount || 0) + 1;
-      const geometry = new THREE.RingGeometry(0.35, 0.48, 48);
-      const material = new THREE.MeshBasicMaterial({color, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false});
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.copy(position);
-      mesh.lookAt(camera.position);
-      scene.add(mesh);
-      pulses.push({mesh, age:0, duration:1.15});
+    function showRipple(position,color=0x8db7ff){
+      window.visualizerPulseCount=(window.visualizerPulseCount||0)+1;
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.22,.31,56),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));
+      ring.position.copy(position);ring.quaternion.copy(camera.quaternion);scene.add(ring);pulses.push({mesh:ring,age:0,life:1.35});
     }
-
-    function showNodeDetails(node) {
-      details.innerHTML = '';
-      const heading = document.createElement('strong');
-      heading.textContent = node.label || node.id;
-      const meta = document.createElement('div');
-      meta.className = 'muted';
-      meta.textContent = 'ID: ' + node.id + ' · Topic: ' + (node.topic || 'Unclassified');
-      details.append(heading, meta);
-      details.classList.add('visible');
+    function setSelection(record){
+      selected=record;
+      $('inspector').classList.toggle('visible',Boolean(record));
+      if(!record)return;
+      $('inspect-title').textContent=record.label;
+      $('inspect-topic').textContent=record.topic;
+      $('inspect-id').textContent=record.id;
+      $('inspect-links').textContent=record.degree;
+      $('inspect-dim').textContent=record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied';
+      nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=n===record?.32:.08;n.mesh.scale.setScalar(n===record?1.32:1);});
     }
-
-    function buildGraph(data) {
-      const rawNodes = Array.isArray(data.nodes) ? data.nodes :
-        Object.entries(data.node_embedding || {}).map(([id, value]) => ({id, position:Array.isArray(value) ? value.slice(0,3) : value}));
-      if (!rawNodes.length) throw new Error('The lattice data contains no nodes. Expected a non-empty "nodes" array or "node_embedding" object.');
-
-      const rawEdges = normalizeEdges(data.edges ?? data.edge_list, rawNodes);
-      const positions = rawNodes.map(n => vectorFrom(n.position || n.coordinates || n.embedding?.slice?.(0,3)));
-      const maxAbs = Math.max(1, ...positions.flatMap(p => [Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
-      const scale = maxAbs < 2 ? 18 : (maxAbs > 35 ? 18/maxAbs : 1);
-      nodeGroup = new THREE.Group();
-      scene.add(nodeGroup);
-
-      nodes = rawNodes.map((raw, i) => {
-        const id = String(raw.id ?? i);
-        const topic = String(raw.metadata?.topic ?? raw.topic ?? raw.category ?? 'Unclassified');
-        const label = String(raw.label ?? raw.name ?? id);
-        const position = positions[i].multiplyScalar(scale);
-        const material = new THREE.MeshStandardMaterial({color:colorFor(topic), roughness:.32, metalness:.25, emissive:colorFor(topic), emissiveIntensity:.13, wireframe});
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(.48, 24, 18), material);
-        mesh.position.copy(position);
-        mesh.userData.nodeId = id;
-        nodeGroup.add(mesh);
-        const sprite = makeLabel(label, colorFor(topic));
-        sprite.position.copy(position).add(new THREE.Vector3(0, .95, 0));
-        nodeGroup.add(sprite);
-        return {id, topic, label, position, mesh, sprite, raw};
+    function matches(record){
+      const topicOK=activeTopic==='*'||record.topic===activeTopic;
+      const q=query.toLowerCase();
+      return topicOK&&(!q||[record.id,record.label,record.topic].join(' ').toLowerCase().includes(q));
+    }
+    function applyFilters(){
+      let visible=0;
+      nodeRecords.forEach(n=>{const on=matches(n);n.mesh.visible=on;n.label.visible=on&&showLabels;if(on)visible++;});
+      edgeRecords.forEach(e=>{e.line.visible=showEdges&&e.a.mesh.visible&&e.b.mesh.visible;});
+      $('empty').style.display=visible?'none':'block';
+      $('node-count').textContent=visible;
+      if(selected&&!matches(selected))setSelection(null);
+      renderTopics();
+    }
+    function renderTopics(){
+      const counts=new Map();nodeRecords.forEach(n=>counts.set(n.topic,(counts.get(n.topic)||0)+1));
+      const topics=[...counts.keys()].sort((a,b)=>a.localeCompare(b));
+      const list=$('topic-list');list.replaceChildren();
+      const add=(name,count,info,active)=>{
+        const btn=document.createElement('button');btn.type='button';btn.className='topic'+(active?' active':'');
+        const dot=document.createElement('span');dot.className='dot';dot.style.color=info.css;dot.style.background=info.css;
+        const label=document.createElement('span');label.textContent=name;
+        const total=document.createElement('span');total.className='topic-count';total.textContent=count;
+        btn.append(dot,label,total);btn.addEventListener('click',()=>{activeTopic=active?'*':name;applyFilters();});list.append(btn);
+      };
+      add('All domains',nodeRecords.length,{css:'#9eafff'},activeTopic==='*');
+      topics.forEach(topic=>add(topic,counts.get(topic),colorInfo(topic),activeTopic===topic));
+    }
+    function buildGraph(data){
+      const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
+      if(!rawNodes.length)throw new Error('No nodes found in lattice_state.json.');
+      const positions=rawNodes.map(n=>vector(n.position||n.coordinates||n.embedding?.slice?.(0,3)));
+      const maxAbs=Math.max(.001,...positions.flatMap(p=>[Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
+      const scale=maxAbs<2?18/maxAbs:(maxAbs>32?18/maxAbs:1);
+      const center=positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length);
+      const byId=new Map();
+      root=new THREE.Group();scene.add(root);
+      nodeRecords=rawNodes.map((raw,i)=>{
+        const id=String(raw.id??i),topic=String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
+        const label=String(raw.label??raw.title??raw.name??id),info=colorInfo(topic);
+        const position=positions[i].sub(center).multiplyScalar(scale);
+        const material=new THREE.MeshStandardMaterial({color:info.color,emissive:info.color,emissiveIntensity:.1,metalness:.22,roughness:.3});
+        const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.42,2),material);mesh.position.copy(position);mesh.userData.recordIndex=i;
+        const halo=new THREE.Mesh(new THREE.SphereGeometry(.64,20,16),new THREE.MeshBasicMaterial({color:info.color,transparent:true,opacity:.075,side:THREE.BackSide}));
+        mesh.add(halo);
+        const labelSprite=createLabel(label);labelSprite.position.copy(position).add(new THREE.Vector3(0,.88,0));root.add(mesh,labelSprite);
+        const record={id,topic,label,position,mesh,label:labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0};
+        record.label=labelSprite;record.labelText=label;record.mesh=mesh;record.topic=topic;record.id=id;record.degree=0;record.displayLabel=label;
+        byId.set(id,record);return record;
       });
-
-      const byId = new Map(nodes.map(n => [n.id,n]));
-      edges = [];
-      rawEdges.forEach(pair => {
-        if (!pair || pair.length < 2) return;
-        const a = byId.get(String(pair[0])) || nodes[Number(pair[0])];
-        const b = byId.get(String(pair[1])) || nodes[Number(pair[1])];
-        if (!a || !b || a === b) return;
-        const geometry = new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
-        const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({color:0x526fa9, transparent:true, opacity:.58}));
-        nodeGroup.add(line);
-        edges.push(line);
+      const pairs=edgePairs(data.edges??data.edge_list);
+      edgeRecords=[];
+      pairs.forEach(pair=>{
+        const a=byId.get(String(pair.a))||nodeRecords[Number(pair.a)],b=byId.get(String(pair.b))||nodeRecords[Number(pair.b)];
+        if(!a||!b||a===b)return;
+        a.degree++;b.degree++;
+        const geometry=new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
+        const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x829dc9,transparent:true,opacity:.24}));
+        line.userData.weight=pair.weight;root.add(line);edgeRecords.push({a,b,line,weight:pair.weight});
       });
-      const count = 'Nodes: ' + nodes.length + ' · Edges: ' + edges.length;
-      document.getElementById('node-count-display').textContent = count;
-      document.getElementById('node-count-inline')?.replaceChildren(document.createTextNode(count));
+      $('edge-count').textContent=edgeRecords.length;
+      $('topic-count').textContent=new Set(nodeRecords.map(n=>n.topic)).size;
+      renderTopics();applyFilters();
     }
-
-    function onPointerDown(event) {
-      if (event.target.closest('button, input, label, #controls, #details')) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObjects(nodes.map(n => n.mesh), false)[0];
-      if (hit) {
-        const node = nodes.find(n => n.mesh === hit.object);
-        showNodeDetails(node);
-        addPulse(node.mesh.getWorldPosition(new THREE.Vector3()), colorFor(node.topic));
-      } else {
-        const plane = new THREE.Plane(new THREE.Vector3(0,0,1), 0);
-        const point = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
-        if (point) addPulse(point);
-        details.classList.remove('visible');
+    function selectFromPointer(event){
+      if(event.target.closest('button,input'))return;
+      const rect=renderer.domElement.getBoundingClientRect();
+      pointer.x=((event.clientX-rect.left)/rect.width)*2-1;pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;
+      raycaster.setFromCamera(pointer,camera);
+      const hits=raycaster.intersectObjects(nodeRecords.filter(n=>n.mesh.visible).map(n=>n.mesh),false);
+      if(hits.length){
+        const record=nodeRecords[hits[0].object.userData.recordIndex];setSelection(record);
+        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color);
+      }else{
+        const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(plane,new THREE.Vector3());
+        if(point)showRipple(point);setSelection(null);
       }
     }
-
-    function bindControls() {
-      document.getElementById('controls-toggle').addEventListener('click', () => document.getElementById('controls').classList.toggle('visible'));
-      document.getElementById('time-scale').addEventListener('input', e => {
-        timeScale = Number(e.target.value);
-        document.getElementById('time-scale-value').textContent = timeScale.toFixed(1) + '×';
-      });
-      document.getElementById('reset-view').addEventListener('click', () => {
-        camera.position.set(0,0,34); camera.lookAt(0,0,0); nodeGroup.rotation.set(0,0,0);
-      });
-      document.getElementById('random-shocks').addEventListener('click', () => {
-        if (!nodes.length) return;
-        const node = nodes[Math.floor(Math.random()*nodes.length)];
-        addPulse(node.mesh.getWorldPosition(new THREE.Vector3()), colorFor(node.topic));
-      });
-      document.getElementById('toggle-edges').addEventListener('click', e => {
-        showEdges = !showEdges; edges.forEach(edge => edge.visible = showEdges);
-        e.currentTarget.textContent = showEdges ? 'Hide edges' : 'Show edges';
-      });
-      document.getElementById('toggle-wireframe').addEventListener('click', e => {
-        wireframe = !wireframe; nodes.forEach(n => n.mesh.material.wireframe = wireframe);
-        e.currentTarget.textContent = wireframe ? 'Solid nodes' : 'Wireframe';
-      });
-      renderer.domElement.addEventListener('pointerdown', onPointerDown);
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth/window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth,window.innerHeight);
-      });
+    function bind(){
+      $('search').addEventListener('input',e=>{query=e.target.value.trim();applyFilters();});
+      $('clear-filter').addEventListener('click',()=>{activeTopic='*';query='';$('search').value='';applyFilters();});
+      $('reset').addEventListener('click',()=>{camera.position.set(0,0,34);camera.lookAt(0,0,0);root.rotation.set(0,0,0);setSelection(null);});
+      $('edges').addEventListener('click',e=>{showEdges=!showEdges;e.currentTarget.setAttribute('aria-pressed',String(showEdges));e.currentTarget.textContent=showEdges?'Connections':'Connections off';applyFilters();});
+      $('labels').addEventListener('click',e=>{showLabels=!showLabels;e.currentTarget.setAttribute('aria-pressed',String(showLabels));e.currentTarget.textContent=showLabels?'Labels':'Labels off';applyFilters();});
+      $('motion').addEventListener('click',e=>{animateLattice=!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
+      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color);});
+      renderer.domElement.addEventListener('pointerdown',selectFromPointer);
+      window.addEventListener('keydown',e=>{if(e.key==='Escape'){setSelection(null);$('search').blur();}});
+      window.addEventListener('resize',resize);
     }
-
-    function animate() {
-      requestAnimationFrame(animate);
-      const delta = Math.min(clock.getDelta(), .05) * timeScale;
-      nodeGroup.rotation.y += delta * .055;
-      for (let i=pulses.length-1;i>=0;i--) {
-        const pulse = pulses[i]; pulse.age += delta;
-        const t = Math.min(1,pulse.age/pulse.duration);
-        pulse.mesh.scale.setScalar(.6 + t*8);
-        pulse.mesh.material.opacity = .9*(1-t);
-        if (t >= 1) {
-          scene.remove(pulse.mesh); pulse.mesh.geometry.dispose(); pulse.mesh.material.dispose();
-          pulses.splice(i,1);
-        }
-      }
+    function resize(){camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);}
+    function animate(){
+      requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);frame+=dt;
+      if(animateLattice&&!reducedMotion)root.rotation.y+=dt*.035;
+      nodeRecords.forEach((n,i)=>{if(n.mesh.visible){const pulse=1+Math.sin(frame*1.35+i*.7)*.025;n.mesh.scale.setScalar((selected===n?1.32:1)*pulse);}});
+      for(let i=pulses.length-1;i>=0;i--){const p=pulses[i];p.age+=dt;const t=clamp(p.age/p.life,0,1);p.mesh.scale.setScalar(.6+t*8);p.mesh.material.opacity=.85*(1-t);if(t>=1){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();pulses.splice(i,1);}}
       renderer.render(scene,camera);
     }
-
-    async function init() {
-      if (!window.THREE) throw new Error('Three.js failed to load. Check your internet connection and reload.');
-      scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x080d1c);
-      camera = new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.1,1000);
-      camera.position.set(0,0,34);
-      renderer = new THREE.WebGLRenderer({antialias:true,alpha:false});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
-      renderer.setSize(window.innerWidth,window.innerHeight);
-      container.insertBefore(renderer.domElement,overlay);
-      scene.add(new THREE.AmbientLight(0xffffff,.75));
-      const light = new THREE.PointLight(0x9dbdff,1.8);
-      light.position.set(10,12,22); scene.add(light);
-      raycaster = new THREE.Raycaster(); pointer = new THREE.Vector2(); clock = new THREE.Clock();
-      loadingText.textContent = 'LOADING LATTICE DATA';
-      const response = await fetch('./lattice_state.json');
-      if (!response.ok) throw new Error('Could not load lattice_state.json (HTTP ' + response.status + '). Start a local server in the repository folder with: python -m http.server 8000');
-      const data = await response.json();
-      buildGraph(data);
-      bindControls();
-      overlay.classList.add('hidden');
-      window.visualizerReady = true;
-      animate();
+    async function init(){
+      if(!window.THREE)throw new Error('Three.js could not load. Check your internet connection and reload.');
+      scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x080d1b,.009);
+      camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.1,1000);camera.position.set(0,0,34);
+      renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(window.innerWidth,window.innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
+      scene.add(new THREE.AmbientLight(0xb9ccff,.8));
+      const key=new THREE.PointLight(0x8bb8ff,2.1,120);key.position.set(10,12,22);scene.add(key);
+      const rim=new THREE.PointLight(0x3e9dcb,1.2,100);rim.position.set(-14,-8,-12);scene.add(rim);
+      raycaster=new THREE.Raycaster();pointer=new THREE.Vector2();clock=new THREE.Clock();
+      $('loading-label').textContent='READING RESEARCH STATE';
+      const response=await fetch('./lattice_state.json',{cache:'no-store'});
+      if(!response.ok)throw new Error('Could not load lattice_state.json (HTTP '+response.status+'). Run python -m http.server 8000 from the project folder.');
+      const data=await response.json();buildGraph(data);bind();$('loading').classList.add('done');
+      window.visualizerReady=true;animate();
     }
-
-    init().catch(error => {
-      console.error('Visualizer initialization failed:',error);
-      document.getElementById('loading-spinner').style.display = 'none';
-      loadingText.textContent = 'VISUALIZER COULD NOT START';
-      loadingError.style.display = 'block';
-      loadingError.textContent = error.message + ' If you opened this as a file, run "python -m http.server 8000" in the project folder and visit http://localhost:8000/visualizer.html.';
-    });
+    init().catch(error=>{console.error('Visualizer initialization failed:',error);$('spinner').style.display='none';$('loading-label').textContent='THE LATTICE COULD NOT FORM';$('error').style.display='block';$('error').textContent=error.message+' Open this page through http://localhost:8000/visualizer.html, not file://.';});
   })();
   </script>
 </body>
