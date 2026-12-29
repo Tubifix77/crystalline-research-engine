@@ -20,6 +20,7 @@ def build_lattice(documents):
         node = KnowledgeNode(id=doc_id, embedding=embedding)
         lattice.add_node(node)
         lattice.nodes[doc_id].metadata["topic"] = topic
+        lattice.nodes[doc_id].metadata["abstract"] = abstract
     
     return lattice
 
