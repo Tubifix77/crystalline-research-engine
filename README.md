@@ -48,17 +48,9 @@ python -m http.server 8000
 # Open http://localhost:8000/visualizer.html
 ```
 
-Serve the repository folder over HTTP (the visualizer fetches `lattice_state.json`):
+The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`.
 
 ### Option 2: Full Demo
-
-```bash
-cd C:\Users\tuebo\OneDrive\repos\2
-python -m http.server 8000
-# Navigate to: http://localhost:8000/visualizer.html
-```
-
-### Option 3: Full Demo
 
 ```bash
 python demo.py
