@@ -11,7 +11,7 @@ A 3D crystalline lattice visualizer powered by Three.js with shockwave interacti
   - 🟩 **Green** = CRISPR/Gene editing themes  
   - 🟧 **Orange** = Battery/energy topics
   - 🔴 **Red** = Paradoxes/contradictions
-- **Standalone Visualization** - Works completely offline with no external dependencies
+- **Interactive Visualization** - Three.js is loaded from a CDN; an internet connection is required
 - **Local File Serving** - Serve via `file://` protocol or lightweight HTTP server
 
 ## 📦 Installation
@@ -44,10 +44,11 @@ A 3D crystalline lattice visualizer powered by Three.js with shockwave interacti
 
 ```bash
 python visualize.py --save lattice_state.json
-# Then open visualizer.html in your browser, or serve files directly
+python -m http.server 8000
+# Open http://localhost:8000/visualizer.html
 ```
 
-Open `visualizer.html` directly in any modern browser - it has no external dependencies!
+Serve the repository folder over HTTP (the visualizer fetches `lattice_state.json`):
 
 ### Option 2: Lightweight HTTP Server
 
@@ -102,10 +103,10 @@ python test_visualizer.py
 ```
 
 Tests verify:
-- ✅ Canvas container loads correctly
-- ✅ Loading overlay disappears after rendering
-- ✅ Shockwave trigger works via click events
-- ✅ Proper canvas dimensions (1280x720)
+- Three.js and canvas initialization
+- Node and edge counts from lattice_state.json
+- Controls and edge visibility toggling
+- Pointer interaction triggers a shockwave without JavaScript errors
 
 ## 📁 Project Structure
 
