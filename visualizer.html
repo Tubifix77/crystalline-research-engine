@@ -83,7 +83,7 @@
     <div id="hint" class="glass">Drag to orbit · Scroll to zoom<br>Click a node to inspect it<br>Press Esc to clear selection</div>
   </nav>
   <aside id="inspector" class="glass" aria-live="polite">
-    <div class="eyebrow">Selected knowledge node</div><h2 id="inspect-title"></h2><p id="inspect-topic"></p>
+    <div class="eyebrow">Selected knowledge node</div><h2 id="inspect-title"></h2><p id="inspect-topic"></p><p id="inspect-summary"></p>
     <div class="meta-row"><span>Identifier</span><strong id="inspect-id"></strong></div>
     <div class="meta-row"><span>Connections</span><strong id="inspect-links"></strong></div>
     <div class="meta-row"><span>Embedding</span><strong id="inspect-dim"></strong></div>
@@ -106,10 +106,10 @@
     const $ = id => document.getElementById(id);
     const stage = $('stage');
     const palette = [
+      {test:/contradiction|paradox/i,name:'Contradictions',color:0xff6685,css:'#ff6685'},
       {test:/quantum/i,name:'Quantum',color:0x42d9ee,css:'#42d9ee'},
       {test:/crispr|gene|genetic|bio/i,name:'CRISPR & genetics',color:0x5bdd9a,css:'#5bdd9a'},
-      {test:/batter|energy/i,name:'Energy & batteries',color:0xffae62,css:'#ffae62'},
-      {test:/contradiction|paradox/i,name:'Contradictions',color:0xff6685,css:'#ff6685'}
+      {test:/batter|energy/i,name:'Energy & batteries',color:0xffae62,css:'#ffae62'}
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
     let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[];
@@ -148,6 +148,7 @@
       if(!record)return;
       $('inspect-title').textContent=record.displayLabel;
       $('inspect-topic').textContent=record.topic;
+      $('inspect-summary').textContent=record.raw.metadata?.abstract||record.raw.abstract||record.raw.description||'No abstract was included in this lattice export.';
       $('inspect-id').textContent=record.id;
       $('inspect-links').textContent=record.degree;
       $('inspect-dim').textContent=record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied';
@@ -192,7 +193,7 @@
       root=new THREE.Group();scene.add(root);
       nodeRecords=rawNodes.map((raw,i)=>{
         const id=String(raw.id??i),topic=String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
-        const label=String(raw.label??raw.title??raw.name??id),info=colorInfo(topic);
+        const label=String(raw.label??raw.title??raw.name??raw.metadata?.title??id),info=colorInfo(topic);
         const position=positions[i].sub(center).multiplyScalar(scale);
         const material=new THREE.MeshStandardMaterial({color:info.color,emissive:info.color,emissiveIntensity:.1,metalness:.22,roughness:.3});
         const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.42,2),material);mesh.position.copy(position);mesh.userData.recordIndex=i;
