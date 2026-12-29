@@ -39,7 +39,7 @@ A research exploration environment built around a physics-inspired knowledge lat
 
 3. **Generate lattice state (optional):**
    ```bash
-   python visualize.py --save lattice_state.json
+   python visualize.py --output lattice_state.json
    ```
 
 ## 🎮 Usage
@@ -47,7 +47,7 @@ A research exploration environment built around a physics-inspired knowledge lat
 ### Option 1: Lightweight HTTP Server
 
 ```bash
-python visualize.py --save lattice_state.json
+python visualize.py --output lattice_state.json
 python -m http.server 8000
 # Open http://localhost:8000/visualizer.html
 ```
