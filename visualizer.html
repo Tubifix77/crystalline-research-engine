@@ -146,7 +146,7 @@
       selected=record;
       $('inspector').classList.toggle('visible',Boolean(record));
       if(!record)return;
-      $('inspect-title').textContent=record.label;
+      $('inspect-title').textContent=record.displayLabel;
       $('inspect-topic').textContent=record.topic;
       $('inspect-id').textContent=record.id;
       $('inspect-links').textContent=record.degree;
@@ -156,11 +156,11 @@
     function matches(record){
       const topicOK=activeTopic==='*'||record.topic===activeTopic;
       const q=query.toLowerCase();
-      return topicOK&&(!q||[record.id,record.label,record.topic].join(' ').toLowerCase().includes(q));
+      return topicOK&&(!q||[record.id,record.displayLabel,record.topic].join(' ').toLowerCase().includes(q));
     }
     function applyFilters(){
       let visible=0;
-      nodeRecords.forEach(n=>{const on=matches(n);n.mesh.visible=on;n.label.visible=on&&showLabels;if(on)visible++;});
+      nodeRecords.forEach(n=>{const on=matches(n);n.mesh.visible=on;n.labelSprite.visible=on&&showLabels;if(on)visible++;});
       edgeRecords.forEach(e=>{e.line.visible=showEdges&&e.a.mesh.visible&&e.b.mesh.visible;});
       $('empty').style.display=visible?'none':'block';
       $('node-count').textContent=visible;
