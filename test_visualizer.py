@@ -25,7 +25,7 @@ def main():
         assert page.locator("#stage canvas").count() == 1, "WebGL canvas was not created"
         expect(page.locator("#node-count")).to_have_text("14")
         expect(page.locator("#edge-count")).to_have_text("1")
-        expect(page.locator("#topic-count")).to_have_text("6")
+        expect(page.locator("#topic-count")).to_have_text("7")
 
         # Search filters the visible node count and can be cleared.
         page.get_by_role("searchbox", name="Search concepts").fill("qc_1")
