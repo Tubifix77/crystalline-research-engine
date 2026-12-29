@@ -113,7 +113,7 @@
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
     let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[];
-    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=true,frame=0;
+    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=true,frame=0,dragStart=null,dragMoved=false;
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
     function vector(value){
@@ -240,7 +240,11 @@
       $('labels').addEventListener('click',e=>{showLabels=!showLabels;e.currentTarget.setAttribute('aria-pressed',String(showLabels));e.currentTarget.textContent=showLabels?'Labels':'Labels off';applyFilters();});
       $('motion').addEventListener('click',e=>{animateLattice=!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
       $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color);});
-      renderer.domElement.addEventListener('pointerdown',selectFromPointer);
+      renderer.domElement.addEventListener('pointerdown',event=>{if(event.target.closest('button,input'))return;dragStart={x:event.clientX,y:event.clientY};dragMoved=false;renderer.domElement.setPointerCapture(event.pointerId);});
+      renderer.domElement.addEventListener('pointermove',event=>{if(!dragStart)return;const dx=event.clientX-dragStart.x,dy=event.clientY-dragStart.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;if(dragMoved){root.rotation.y+=dx*.006;root.rotation.x=clamp(root.rotation.x+dy*.006,-1.25,1.25);}dragStart={x:event.clientX,y:event.clientY};});
+      renderer.domElement.addEventListener('pointerup',event=>{if(!dragStart)return;if(!dragMoved)selectFromPointer(event);dragStart=null;});
+      renderer.domElement.addEventListener('pointercancel',()=>{dragStart=null;});
+      renderer.domElement.addEventListener('wheel',event=>{event.preventDefault();camera.position.z=clamp(camera.position.z+event.deltaY*.025,12,70);},{passive:false});
       window.addEventListener('keydown',e=>{if(e.key==='Escape'){setSelection(null);$('search').blur();}});
       window.addEventListener('resize',resize);
     }
