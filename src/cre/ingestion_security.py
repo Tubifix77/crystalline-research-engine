@@ -1,55 +1,55 @@
-# src/cre/ingestion_security.py
-"""Ingestion & Security – TopologicalGate.
+"""Structural validation for citation digest lists.
 
-The gate enforces a parity‑protected wave transmission across the lattice boundary.
-It is a deterministic verifier that only allows claims with a proper sequence of
-citation hashes.
+This module checks digest formatting and parity only. It does not authenticate
+sources or prove that a digest supports a claim; source content and a trusted
+provenance store would be required for that.
 """
 
 from __future__ import annotations
 
 import hashlib
-from typing import Iterable, List
+from typing import List
 
 
 class TopologicalGate:
-    """Parses a claim payload and a list of citation hashes.
-
-    The verification is based on a simplified SSH topological chain.  The
-    implementation intentionally keeps the logic in pure Python so it can be
-    easily tested and instrumented.
-    """
+    """Apply basic structural checks to a claim and its citation digests."""
 
     def __init__(self, strong_coupling: float = 1.0, weak_coupling: float = 0.2):
+        # Retained for API compatibility; these parameters are not cryptographic controls.
         self.w = strong_coupling
         self.v = weak_coupling
 
     def verify_edge_transmission(
         self, claim_payload: str, citation_hashes: List[str]
     ) -> bool:
-        """Return ``True`` if the claim can pass through the boundary.
+        """Return whether the claim and digest list pass structural checks.
 
-        Parameters
-        ----------
-        claim_payload : str
-            The claim data.
-        citation_hashes : list[str]
-            A list of SHA‑256 hex digests that prove provenance.
+        Each citation hash must be a 64-character hexadecimal SHA-256 digest.
+        An even number (at least two) is required by the current parity rule.
+        This is not proof of citation authenticity or claim support.
         """
-
-        # Basic invariant: the list must contain an even number of hashes (at least 2)
-        if len(citation_hashes) < 2 or len(citation_hashes) % 2 != 0:
+        if not isinstance(claim_payload, str) or not claim_payload.strip():
+            return False
+        if not isinstance(citation_hashes, (list, tuple)):
+            return False
+        if len(citation_hashes) < 2 or len(citation_hashes) % 2:
             return False
 
-        # Simplified validation – just check that all hash strings are non-empty
-        for c_hash in citation_hashes:
-            if not c_hash or len(c_hash) == 0:
+        for digest in citation_hashes:
+            if not isinstance(digest, str) or len(digest) != hashlib.sha256().digest_size * 2:
+                return False
+            try:
+                decoded = bytes.fromhex(digest)
+            except ValueError:
+                return False
+            if len(decoded) != hashlib.sha256().digest_size:
                 return False
 
         return True
 
 
-# Example usage – can be removed from production
 if __name__ == "__main__":  # pragma: no cover
     gate = TopologicalGate()
-    print(gate.verify_edge_transmission("claim", ["hash1", "hash2"]))
+    examples = [hashlib.sha256(b"source one").hexdigest(),
+                hashlib.sha256(b"source two").hexdigest()]
+    print(gate.verify_edge_transmission("claim", examples))
