@@ -55,9 +55,12 @@ def main():
         startup_error = page.locator("#error").inner_text()
         assert not startup_error, f"Visualizer startup failed: {startup_error}"
         assert page.locator("#stage canvas").count() == 1, "WebGL canvas was not created"
-        expect(page.locator("#node-count")).to_have_text("14")
-        expect(page.locator("#edge-count")).to_have_text("1")
-        expect(page.locator("#topic-count")).to_have_text("7")
+        expected_nodes = len(lattice_state["nodes"])
+        expected_edges = len(lattice_state["edges"])
+        expected_topics = len({node.get("metadata", {}).get("topic", "Unclassified") for node in lattice_state["nodes"]})
+        expect(page.locator("#node-count")).to_have_text(str(expected_nodes))
+        expect(page.locator("#edge-count")).to_have_text(str(expected_edges))
+        expect(page.locator("#topic-count")).to_have_text(str(expected_topics))
         expect(page.locator("#loading")).to_have_class("done")
         assert page.locator("#loading").evaluate(
             "(el) => getComputedStyle(el).pointerEvents === 'none'"
