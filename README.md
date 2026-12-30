@@ -44,6 +44,13 @@ A research exploration environment built around a physics-inspired knowledge lat
 
 ## 🎮 Usage
 
+The default installation does not install an embedding model. For meaningful semantic vectors, install one optional backend:
+
+- **Local Ollama:** `pip install ".[ollama]"`, then make sure Ollama is running and `nomic-embed-text` is available (`ollama pull nomic-embed-text`).
+- **Sentence Transformers:** `pip install ".[sentence-transformers]"`; the model is downloaded the first time embeddings are requested.
+
+If neither backend is available, the helper warns and uses random vectors for demonstration only. Those vectors are not meaningful semantic embeddings.
+
 ### Option 1: Lightweight HTTP Server
 
 ```bash
