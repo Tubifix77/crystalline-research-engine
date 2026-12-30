@@ -1,22 +1,18 @@
 #!/usr/bin/env python
 """Terminal-only demo for Phase-Change Lattice with 15 research abstracts."""
 
-import numpy as np
+import sys
 from pathlib import Path
 
-# Add src to path so imports work
-WORKSPACE = Path(__file__).resolve().parent.parent
-src_dir = WORKSPACE / "src"
-cre_dir = src_dir / "cre"
+import numpy as np
 
-import sys
-sys.path.insert(0, str(WORKSPACE))
-
+# Support running this file directly from a source checkout.
+SOURCE_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SOURCE_ROOT))
 
 from cre.core_storage import PhaseChangeLattice, KnowledgeNode
 from cre.embedding import embed_sentences
 from cre.interface import AcousticQueryEngine
-import numpy as np
 
 
 def main():
@@ -120,8 +116,10 @@ def main():
     try:
         query_engine = AcousticQueryEngine(lattice)
         
-        # Create a random query embedding (would normally use an actual sentence-transformers call)
-        query_embedding = np.random.randn(1536).astype(np.float32)
+        # Use the same embedding backend and dimensionality as the indexed abstracts.
+        query_embedding = embed_sentences(
+            ["quantum computing and error correction"]
+        )[0]
         origin_point = np.array([0.0, 0.0, 0.0])
         result = query_engine.strike_query(query_embedding, origin_point, steps=20)
         
@@ -129,7 +127,6 @@ def main():
             print(f"\nFound {len(result)} relevant nodes:")
             # strike_query returns KnowledgeNode objects, not tuples
             for i, node in enumerate(result[:3], 1):
-                node_data = lattice.nodes[node.id]
                 print(f"  {i}. Node '{node.id}': position={node.position}")
     except Exception as e:
         print(f"\nQuery failed: {e}")
@@ -140,8 +137,6 @@ def main():
     print("\nLattice Visualization State:")
     
     try:
-        # Try basic matplotlib operations, but handle save errors gracefully
-        
         print(f"\nNode positions in lattice:")
         for nid, node in sorted(lattice.nodes.items()):
             print(f"  {nid}: position={node.position}")
