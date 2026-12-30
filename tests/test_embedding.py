@@ -31,3 +31,14 @@ def test_embed_returns_l2_normalized_array():
     norms = np.linalg.norm(arr, axis=1)
     assert np.allclose(norms, 1.0, atol=1e-6)
 
+
+
+def test_embed_accepts_one_shot_iterables():
+    arr = embed_sentences(sentence for sentence in ["alpha", "beta"])
+    assert arr.shape == (2, 3)
+    assert np.allclose(np.linalg.norm(arr, axis=1), 1.0, atol=1e-6)
+
+
+def test_embed_empty_input_returns_empty_matrix():
+    arr = embed_sentences([])
+    assert arr.shape == (0, 0)
