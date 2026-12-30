@@ -111,7 +111,7 @@ def main():
         # Ripple action must create and then clean up its temporary scene object.
         page.get_by_role("button", name="Create ripple").click()
         page.wait_for_function("window.visualizerPulseCount > 0", timeout=3000)
-        expect(page.locator("#inspector")).not_to_have_class("visible")
+        expect(page.locator("#inspector")).to_be_hidden()
 
         # Reset and motion controls remain operable.
         page.get_by_role("button", name="Reset view").click()
