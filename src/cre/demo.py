@@ -16,7 +16,6 @@ sys.path.insert(0, str(WORKSPACE))
 from cre.core_storage import PhaseChangeLattice, KnowledgeNode
 from cre.embedding import embed_sentences
 from cre.interface import AcousticQueryEngine
-import matplotlib.pyplot as plt
 import numpy as np
 
 
@@ -142,15 +141,12 @@ def main():
     
     try:
         # Try basic matplotlib operations, but handle save errors gracefully
-        import matplotlib.pyplot as plt
         
         print(f"\nNode positions in lattice:")
         for nid, node in sorted(lattice.nodes.items()):
             print(f"  {nid}: position={node.position}")
     except Exception as e:
         print(f"\nVisualization skipped: {type(e).__name__}: {e}")
-    except Exception as e:
-        print(f"\nVisualization skipped (matplotlib issue): {e}")
 
     print("\n" + "=" * 70)
     print("Demo completed successfully!")
