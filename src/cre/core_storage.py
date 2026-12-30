@@ -42,9 +42,14 @@ class KnowledgeNode:
             raise ValueError("position must be a finite 3-element vector")
         if self.velocity.shape != (3,) or not np.all(np.isfinite(self.velocity)):
             raise ValueError("velocity must be a finite 3-element vector")
-        if not math.isfinite(float(self.mass)) or self.mass <= 0:
+        try:
+            self.mass = float(self.mass)
+            self.amplitude = float(self.amplitude)
+        except (TypeError, ValueError):
+            raise ValueError("mass and amplitude must be numeric") from None
+        if not math.isfinite(self.mass) or self.mass <= 0:
             raise ValueError("mass must be finite and positive")
-        if not math.isfinite(float(self.amplitude)):
+        if not math.isfinite(self.amplitude):
             raise ValueError("amplitude must be finite")
         if not isinstance(self.metadata, dict):
             raise ValueError("metadata must be a dictionary")
