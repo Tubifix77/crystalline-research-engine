@@ -1,12 +1,37 @@
 from playwright.sync_api import expect, sync_playwright
+import json
+import math
 import os
 
 BASE_URL = os.environ.get("VISUALIZER_URL", "http://127.0.0.1:8000/visualizer.html")
 
 
+def project_node_to_viewport(state, node_id, width, height):
+    positions = [node["position"] for node in state["nodes"]]
+    max_abs = max(abs(value) for position in positions for value in position)
+    scale = 18 / max_abs if max_abs < 2 else (18 / max_abs if max_abs > 32 else 1)
+    center = [
+        sum(position[axis] for position in positions) / len(positions)
+        for axis in range(3)
+    ]
+    node = next(node for node in state["nodes"] if node["id"] == node_id)
+    x, y, z = [
+        (node["position"][axis] - center[axis]) * scale
+        for axis in range(3)
+    ]
+    distance = 34 - z
+    half_height = distance * math.tan(math.radians(48 / 2))
+    aspect = width / height
+    screen_x = width / 2 + x / (half_height * aspect) * width / 2
+    screen_y = height / 2 - y / half_height * height / 2
+    return screen_x, screen_y
+
+
 def main():
     page_errors = []
     console_errors = []
+    with open("lattice_state.json", encoding="utf-8") as source:
+        lattice_state = json.load(source)
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -51,6 +76,22 @@ def main():
         page.get_by_role("button", name="Show all domains").click()
         expect(page.locator("#node-count")).to_have_text("14")
 
+        # Select a real rendered node, inspect it, and clear the selection.
+        motion = page.locator("#motion")
+        if motion.get_attribute("title") != "Disabled by your reduced-motion preference":
+            if motion.get_attribute("aria-pressed") == "true":
+                motion.click()
+                expect(motion).to_have_attribute("aria-pressed", "false")
+        page.get_by_role("button", name="Reset view").click()
+        node_x, node_y = project_node_to_viewport(
+            lattice_state, "bio_contra", 1440, 900
+        )
+        page.mouse.click(node_x, node_y)
+        expect(page.locator("#inspector")).to_have_class("visible")
+        expect(page.locator("#inspect-id")).to_have_text("bio_contra")
+        page.keyboard.press("Escape")
+        expect(page.locator("#inspector")).not_to_have_class("visible")
+
         # Visibility controls update their accessible pressed state.
         page.get_by_role("button", name="Connections", exact=True).click()
         expect(page.get_by_role("button", name="Connections off")).to_have_attribute(
@@ -74,10 +115,7 @@ def main():
 
         # Reset and motion controls remain operable.
         page.get_by_role("button", name="Reset view").click()
-        motion = page.locator("#motion")
         if motion.get_attribute("title") != "Disabled by your reduced-motion preference":
-            motion.click()
-            expect(motion).to_have_attribute("aria-pressed", "false")
             motion.click()
             expect(motion).to_have_attribute("aria-pressed", "true")
 
