@@ -17,7 +17,7 @@ def test_default_documents_build_the_expected_lattice(monkeypatch):
 
     assert len(lattice.nodes) == 14
     assert lattice.baseline == visualize.DEFAULT_EDGE_BASELINE == 0.6
-    assert len(lattice.edges) == 91  # identical unit vectors all exceed the cutoff
+    assert len(lattice.edges) == 91  # every identical vector pair exceeds the cutoff
     assert {node.metadata["topic"] for node in lattice.nodes.values()} == {
         "Quantum",
         "Quantum (Contradiction)",
