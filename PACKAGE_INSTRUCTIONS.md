@@ -75,8 +75,8 @@ All files in your `C:\Users\tuebo\OneDrive\repos\2` folder are production-ready 
 ## 🎯 Quick Start After Upload
 
 1. Install dependencies: `pip install -r requirements.txt`
-2. Open `visualizer.html` in any browser (works offline!)
-3. Or run the demo: `python demo.py`
+2. Start a local server with `python -m http.server 8000`, then open `http://localhost:8000/visualizer.html`. Three.js is loaded from a CDN, so the browser needs internet access.
+3. Or run the Python demo: `python demo.py`
 
 ---
 
