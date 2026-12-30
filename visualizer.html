@@ -186,9 +186,9 @@
       topics.forEach(topic=>add(topic,counts.get(topic),colorInfo(topic),activeTopic===topic));
     }
     function buildGraph(data){
-      if(!data||typeof data!=='object')throw new Error('lattice_state.json must contain a JSON object.');
+      if(!data||typeof data!=='object')throw new Error('visualizer_data.json must contain a JSON object.');
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
-      if(!rawNodes.length)throw new Error('No nodes found in lattice_state.json.');
+      if(!rawNodes.length)throw new Error('No nodes found in visualizer_data.json.');
       const positions=rawNodes.map((n,i)=>{
         const candidate=n.position??n.coordinates??n.embedding?.slice?.(0,3);
         if(candidate==null)throw new Error('Node '+String(n.id??i)+' has no position, coordinates, or usable embedding.');
@@ -280,10 +280,10 @@
       $('loading-label').textContent='READING RESEARCH STATE';
       $('motion').setAttribute('aria-pressed',String(animateLattice));
       $('motion').textContent=animateLattice?'Motion on':'Motion off';
-      const response=await fetch('./lattice_state.json',{cache:'no-store'});
-      if(!response.ok)throw new Error('Could not load lattice_state.json (HTTP '+response.status+'). Run python -m http.server 8000 from the project folder.');
+      const response=await fetch('./visualizer_data.json',{cache:'no-store'});
+      if(!response.ok)throw new Error('Could not load visualizer_data.json (HTTP '+response.status+'). Run python -m http.server 8000 from the project folder.');
       let data;
-      try{data=await response.json();}catch(error){throw new Error('lattice_state.json is not valid JSON: '+(error?.message||error));}
+      try{data=await response.json();}catch(error){throw new Error('visualizer_data.json is not valid JSON: '+(error?.message||error));}
       buildGraph(data);bind();$('loading').classList.add('done');
       window.visualizerReady=true;animate();
     }
