@@ -25,3 +25,26 @@ def test_query_returns_sorted_nodes():
     # order should be descending
     amps = [n.amplitude for n in results]
     assert amps == sorted(amps, reverse=True)
+
+
+def test_query_rejects_invalid_steps_and_dimensions():
+    lattice = PhaseChangeLattice()
+    lattice.add_node(
+        KnowledgeNode(id="node", embedding=np.array([1.0, 0.0, 0.0]))
+    )
+    engine = AcousticQueryEngine(lattice)
+
+    with pytest.raises(ValueError, match="non-negative integer"):
+        engine.strike_query(np.ones(3), np.zeros(3), steps=-1)
+    with pytest.raises(ValueError, match="dimension mismatch"):
+        engine.strike_query(np.ones(2), np.zeros(3))
+
+
+def test_query_rejects_invalid_origin_and_wave_speed():
+    lattice = PhaseChangeLattice()
+    with pytest.raises(ValueError, match="wave_speed"):
+        AcousticQueryEngine(lattice, wave_speed=0)
+
+    engine = AcousticQueryEngine(lattice)
+    with pytest.raises(ValueError, match="origin_point"):
+        engine.strike_query(np.ones(3), np.array([0.0, np.nan, 0.0]))
