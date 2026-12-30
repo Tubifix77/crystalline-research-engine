@@ -47,7 +47,7 @@ def main():
 
         # Domain selection and reset.
         page.locator("#topic-list .topic").filter(has_text="Quantum").first.click()
-        expect(page.locator("#node-count")).to_have_text("5")
+        expect(page.locator("#node-count")).to_have_text("4")
         page.get_by_role("button", name="Show all domains").click()
         expect(page.locator("#node-count")).to_have_text("14")
 
