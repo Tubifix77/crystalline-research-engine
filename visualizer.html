@@ -280,15 +280,23 @@
       $('loading-label').textContent='READING RESEARCH STATE';
       $('motion').setAttribute('aria-pressed',String(animateLattice));
       $('motion').textContent=animateLattice?'Motion on':'Motion off';
-      let response=await fetch('./visualizer_data.json',{cache:'no-store'});
-      let data;
-      if(response.ok){
-        try{data=await response.json();}catch(error){throw new Error('visualizer_data.json is not valid JSON: '+(error?.message||error));}
-      }else{
-        response=await fetch('./lattice_state.json',{cache:'no-store'});
-        if(!response.ok)throw new Error('Could not load visualizer_data.json or lattice_state.json. Run python -m http.server 8000 from the project folder.');
-        try{data=await response.json();}catch(error){throw new Error('lattice_state.json is not valid JSON: '+(error?.message||error));}
+      let data=null,lastLoadError='No data file was found.';
+      // lattice_state.json is the canonical export: it includes positions and topic metadata.
+      // visualizer_data.json is retained only as a compatibility fallback for older exports.
+      for(const path of ['./lattice_state.json','./visualizer_data.json']){
+        try{
+          const response=await fetch(path,{cache:'no-store'});
+          if(!response.ok){lastLoadError=path+' returned HTTP '+response.status;continue;}
+          const candidate=await response.json();
+          if(!candidate||typeof candidate!=='object'||(!Array.isArray(candidate.nodes)&&!candidate.node_embedding)){
+            lastLoadError=path+' does not contain a supported node collection';continue;
+          }
+          data=candidate;break;
+        }catch(error){
+          lastLoadError=path+' could not be loaded: '+(error?.message||error);
+        }
       }
+      if(!data)throw new Error('Could not load a valid lattice_state.json or visualizer_data.json. '+lastLoadError+' Run python -m http.server 8000 from the project folder.');
       buildGraph(data);bind();$('loading').classList.add('done');
       window.visualizerReady=true;animate();
     }
