@@ -113,8 +113,8 @@
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
     let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[];
-    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
     function vector(value){
       if(Array.isArray(value))return new THREE.Vector3(Number(value[0])||0,Number(value[1])||0,Number(value[2])||0);
@@ -280,10 +280,15 @@
       $('loading-label').textContent='READING RESEARCH STATE';
       $('motion').setAttribute('aria-pressed',String(animateLattice));
       $('motion').textContent=animateLattice?'Motion on':'Motion off';
-      const response=await fetch('./visualizer_data.json',{cache:'no-store'});
-      if(!response.ok)throw new Error('Could not load visualizer_data.json (HTTP '+response.status+'). Run python -m http.server 8000 from the project folder.');
+      let response=await fetch('./visualizer_data.json',{cache:'no-store'});
       let data;
-      try{data=await response.json();}catch(error){throw new Error('visualizer_data.json is not valid JSON: '+(error?.message||error));}
+      if(response.ok){
+        try{data=await response.json();}catch(error){throw new Error('visualizer_data.json is not valid JSON: '+(error?.message||error));}
+      }else{
+        response=await fetch('./lattice_state.json',{cache:'no-store'});
+        if(!response.ok)throw new Error('Could not load visualizer_data.json or lattice_state.json. Run python -m http.server 8000 from the project folder.');
+        try{data=await response.json();}catch(error){throw new Error('lattice_state.json is not valid JSON: '+(error?.message||error));}
+      }
       buildGraph(data);bind();$('loading').classList.add('done');
       window.visualizerReady=true;animate();
     }
