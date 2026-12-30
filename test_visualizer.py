@@ -6,7 +6,7 @@ import os
 BASE_URL = os.environ.get("VISUALIZER_URL", "http://127.0.0.1:8000/visualizer.html")
 
 
-def project_node_to_viewport(state, node_id, width, height):
+def project_node_to_viewport(state, node, width, height):
     positions = [node["position"] for node in state["nodes"]]
     max_abs = max(abs(value) for position in positions for value in position)
     scale = 18 / max_abs if max_abs < 2 else (18 / max_abs if max_abs > 32 else 1)
@@ -14,7 +14,6 @@ def project_node_to_viewport(state, node_id, width, height):
         sum(position[axis] for position in positions) / len(positions)
         for axis in range(3)
     ]
-    node = next(node for node in state["nodes"] if node["id"] == node_id)
     x, y, z = [
         (node["position"][axis] - center[axis]) * scale
         for axis in range(3)
@@ -86,12 +85,19 @@ def main():
                 motion.click()
                 expect(motion).to_have_attribute("aria-pressed", "false")
         page.get_by_role("button", name="Reset view").click()
-        node_x, node_y = project_node_to_viewport(
-            lattice_state, "bio_contra", 1440, 900
-        )
+        visible_nodes = []
+        for node in lattice_state["nodes"]:
+            node_x, node_y = project_node_to_viewport(
+                lattice_state, node, 1440, 900
+            )
+            if 240 < node_x < 1200 and 120 < node_y < 800:
+                distance_to_center = (node_x - 720) ** 2 + (node_y - 450) ** 2
+                visible_nodes.append((distance_to_center, node, node_x, node_y))
+        assert visible_nodes, "No lattice node projects into the clickable viewport"
+        _, selected_node, node_x, node_y = min(visible_nodes, key=lambda item: item[0])
         page.mouse.click(node_x, node_y)
         expect(page.locator("#inspector")).to_be_visible()
-        expect(page.locator("#inspect-id")).to_have_text("bio_contra")
+        expect(page.locator("#inspect-id")).to_have_text(selected_node["id"])
         page.keyboard.press("Escape")
         expect(page.locator("#inspector")).to_be_hidden()
 
