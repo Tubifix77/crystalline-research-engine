@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 
 import visualize
 
@@ -71,3 +72,41 @@ def test_main_generates_the_default_dataset(tmp_path, monkeypatch):
     saved = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved["num_nodes"] == 14
     assert len(saved["nodes"]) == 14
+
+
+def test_build_lattice_batches_embeddings_and_uses_pca_positions(monkeypatch):
+    documents = [
+        ("a", "A", "first"),
+        ("b", "B", "second"),
+        ("c", "C", "third"),
+        ("d", "D", "fourth"),
+    ]
+    vectors = np.array(
+        [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [-1.0, -1.0, -1.0],
+        ]
+    )
+    calls = []
+
+    def fake_embed(texts):
+        calls.append(list(texts))
+        return vectors
+
+    monkeypatch.setattr(visualize, "embed_sentences", fake_embed)
+    lattice = visualize.build_lattice(documents)
+
+    assert calls == [["first", "second", "third", "fourth"]]
+    positions = np.array([node.position for node in lattice.nodes.values()])
+    assert positions.shape == (4, 3)
+    np.testing.assert_allclose(positions.mean(axis=0), np.zeros(3), atol=1e-10)
+    assert np.linalg.matrix_rank(positions) == 3
+
+
+def test_pca_rejects_empty_or_non_finite_embeddings():
+    with pytest.raises(ValueError, match="non-empty 2-D"):
+        visualize.project_embeddings_to_3d(np.empty((0, 3)))
+    with pytest.raises(ValueError, match="finite"):
+        visualize.project_embeddings_to_3d(np.array([[1.0, np.nan]]))
