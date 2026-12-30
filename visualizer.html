@@ -117,8 +117,11 @@
     let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
     function vector(value){
-      if(Array.isArray(value))return new THREE.Vector3(Number(value[0])||0,Number(value[1])||0,Number(value[2])||0);
-      return new THREE.Vector3(Number(value?.x)||0,Number(value?.y)||0,Number(value?.z)||0);
+      const coordinates=Array.isArray(value)?value.slice(0,3):[value?.x,value?.y,value?.z];
+      if(coordinates.length!==3||coordinates.some(v=>!Number.isFinite(Number(v)))){
+        throw new Error('Node position must contain three finite numeric coordinates.');
+      }
+      return new THREE.Vector3(...coordinates.map(Number));
     }
     function edgePairs(raw){
       if(Array.isArray(raw))return raw.map(e=>Array.isArray(e)?{a:e[0],b:e[1],weight:1}:{a:e.source??e.from,b:e.target??e.to,weight:e.weight??e.stiffness??1});
@@ -209,8 +212,8 @@
         const halo=new THREE.Mesh(new THREE.SphereGeometry(.64,20,16),new THREE.MeshBasicMaterial({color:info.color,transparent:true,opacity:.075,side:THREE.BackSide}));
         mesh.add(halo);
         const labelSprite=createLabel(label);labelSprite.position.copy(position).add(new THREE.Vector3(0,.88,0));root.add(mesh,labelSprite);
-        const record={id,topic,label,position,mesh,label:labelSprite,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0};
-        record.label=labelSprite;record.labelText=label;record.mesh=mesh;record.topic=topic;record.id=id;record.degree=0;record.displayLabel=label;
+        if(byId.has(id))throw new Error('Duplicate node identifier: '+id);
+        const record={id,topic,position,mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0};
         byId.set(id,record);return record;
       });
       const pairs=edgePairs(data.edges??data.edge_list);
