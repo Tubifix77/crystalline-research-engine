@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest playwright
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run Python test suite
+        run: python -m pytest -q
+
+      - name: Start local HTTP server
+        run: |
+          python -m http.server 8000 > /tmp/visualizer-http.log 2>&1 &
+          echo $! > /tmp/visualizer-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/visualizer.html > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/visualizer-http.log
+          exit 1
+
+      - name: Run visualizer browser test
+        run: python test_visualizer.py
+
+      - name: Show HTTP server log on failure
+        if: failure()
+        run: cat /tmp/visualizer-http.log || true
