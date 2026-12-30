@@ -10,6 +10,9 @@ from cre.embedding import embed_sentences
 
 
 # Keep the generator's source data aligned with the checked-in sample lattice.
+DEFAULT_EDGE_BASELINE = 0.6
+
+
 DOCUMENTS = [
     ("qc_1", "Quantum", "Topological qubits use Majorana zero modes to protect quantum information against local environmental decoherence."),
     ("qc_2", "Quantum", "Surface code quantum error correction scales fault-tolerant logical qubits across 2D superconducting processor lattices."),
@@ -64,7 +67,9 @@ def build_lattice(documents):
         )
     positions = project_embeddings_to_3d(embeddings)
 
-    lattice = PhaseChangeLattice()
+    # A 0.6 cosine cutoff gives the sample a useful semantic graph while
+    # retaining a similarity-based definition of edges (no forced neighbours).
+    lattice = PhaseChangeLattice(baseline=DEFAULT_EDGE_BASELINE)
     for doc_id, topic, abstract, embedding, position in zip(
         doc_ids, topics, abstracts, embeddings, positions
     ):
