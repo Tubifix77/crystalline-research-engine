@@ -113,7 +113,7 @@
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
     let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[];
-    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=true,frame=0,dragStart=null,dragMoved=false;
+    let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
     function vector(value){
@@ -130,7 +130,9 @@
     }
     function createLabel(text){
       const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
-      const ctx=canvas.getContext('2d');ctx.font='600 34px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      const ctx=canvas.getContext('2d');
+      if(!ctx)throw new Error('This browser could not create a 2D canvas context for node labels.');
+      ctx.font='600 34px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.shadowColor='#020611';ctx.shadowBlur=12;ctx.fillStyle='#f0f5ff';
       const value=String(text||'Untitled');ctx.fillText(value.length>27?value.slice(0,24)+'…':value,256,64,490);
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
@@ -184,15 +186,21 @@
       topics.forEach(topic=>add(topic,counts.get(topic),colorInfo(topic),activeTopic===topic));
     }
     function buildGraph(data){
+      if(!data||typeof data!=='object')throw new Error('lattice_state.json must contain a JSON object.');
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
       if(!rawNodes.length)throw new Error('No nodes found in lattice_state.json.');
-      const positions=rawNodes.map(n=>vector(n.position||n.coordinates||n.embedding?.slice?.(0,3)));
+      const positions=rawNodes.map((n,i)=>{
+        const candidate=n.position??n.coordinates??n.embedding?.slice?.(0,3);
+        if(candidate==null)throw new Error('Node '+String(n.id??i)+' has no position, coordinates, or usable embedding.');
+        return vector(candidate);
+      });
       const maxAbs=Math.max(.001,...positions.flatMap(p=>[Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
       const scale=maxAbs<2?18/maxAbs:(maxAbs>32?18/maxAbs:1);
       const center=positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length);
       const byId=new Map();
       root=new THREE.Group();scene.add(root);
       nodeRecords=rawNodes.map((raw,i)=>{
+        if(!raw||typeof raw!=='object')throw new Error('Node at index '+i+' is not an object.');
         const id=String(raw.id??i),topic=String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
         const label=String(raw.label??raw.title??raw.name??raw.metadata?.title??id),info=colorInfo(topic);
         const position=positions[i].sub(center).multiplyScalar(scale);
@@ -215,7 +223,7 @@
         const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x829dc9,transparent:true,opacity:.24}));
         line.userData.weight=pair.weight;root.add(line);edgeRecords.push({a,b,line,weight:pair.weight});
       });
-      $('edge-count').textContent=edgeRecords.length;
+      $('edge-count').textContent=String(edgeRecords.length);
       $('topic-count').textContent=new Set(nodeRecords.map(n=>n.topic)).size;
       renderTopics();applyFilters();
     }
@@ -239,7 +247,8 @@
       $('reset').addEventListener('click',()=>{camera.position.set(0,0,34);camera.lookAt(0,0,0);root.rotation.set(0,0,0);setSelection(null);});
       $('edges').addEventListener('click',e=>{showEdges=!showEdges;e.currentTarget.setAttribute('aria-pressed',String(showEdges));e.currentTarget.textContent=showEdges?'Connections':'Connections off';applyFilters();});
       $('labels').addEventListener('click',e=>{showLabels=!showLabels;e.currentTarget.setAttribute('aria-pressed',String(showLabels));e.currentTarget.textContent=showLabels?'Labels':'Labels off';applyFilters();});
-      $('motion').addEventListener('click',e=>{animateLattice=!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
+      $('motion').addEventListener('click',e=>{animateLattice=reducedMotion?false:!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
+      if(reducedMotion){$('motion').setAttribute('aria-pressed','false');$('motion').textContent='Motion off';$('motion').title='Disabled by your reduced-motion preference';}
       $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color);});
       renderer.domElement.addEventListener('pointerdown',event=>{if(event.target.closest('button,input'))return;dragStart={x:event.clientX,y:event.clientY};dragMoved=false;renderer.domElement.setPointerCapture(event.pointerId);});
       renderer.domElement.addEventListener('pointermove',event=>{if(!dragStart)return;const dx=event.clientX-dragStart.x,dy=event.clientY-dragStart.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;if(dragMoved){root.rotation.y+=dx*.006;root.rotation.x=clamp(root.rotation.x+dy*.006,-1.25,1.25);}dragStart={x:event.clientX,y:event.clientY};});
@@ -261,15 +270,21 @@
       if(!window.THREE)throw new Error('Three.js could not load. Check your internet connection and reload.');
       scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x080d1b,.009);
       camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.1,1000);camera.position.set(0,0,34);
-      renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(window.innerWidth,window.innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
+      try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
+      catch(error){throw new Error('WebGL could not be initialized. Enable hardware acceleration or try a browser with WebGL support. '+(error?.message||''));}
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(window.innerWidth,window.innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
       scene.add(new THREE.AmbientLight(0xb9ccff,.8));
       const key=new THREE.PointLight(0x8bb8ff,2.1,120);key.position.set(10,12,22);scene.add(key);
       const rim=new THREE.PointLight(0x3e9dcb,1.2,100);rim.position.set(-14,-8,-12);scene.add(rim);
       raycaster=new THREE.Raycaster();pointer=new THREE.Vector2();clock=new THREE.Clock();
       $('loading-label').textContent='READING RESEARCH STATE';
+      $('motion').setAttribute('aria-pressed',String(animateLattice));
+      $('motion').textContent=animateLattice?'Motion on':'Motion off';
       const response=await fetch('./lattice_state.json',{cache:'no-store'});
       if(!response.ok)throw new Error('Could not load lattice_state.json (HTTP '+response.status+'). Run python -m http.server 8000 from the project folder.');
-      const data=await response.json();buildGraph(data);bind();$('loading').classList.add('done');
+      let data;
+      try{data=await response.json();}catch(error){throw new Error('lattice_state.json is not valid JSON: '+(error?.message||error));}
+      buildGraph(data);bind();$('loading').classList.add('done');
       window.visualizerReady=true;animate();
     }
     init().catch(error=>{console.error('Visualizer initialization failed:',error);$('spinner').style.display='none';$('loading-label').textContent='THE LATTICE COULD NOT FORM';$('error').style.display='block';$('error').textContent=error.message+' Open this page through http://localhost:8000/visualizer.html, not file://.';});
