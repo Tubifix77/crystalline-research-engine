@@ -20,10 +20,12 @@ mock = MockOllama()
 sys.modules["ollama"] = types.SimpleNamespace(embed=mock.embed)
 
 # Now import the function
+import cre.embedding as embedding_module
 from cre.embedding import embed_sentences
 
 
-def test_embed_returns_l2_normalized_array():
+def test_embed_returns_l2_normalized_array(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
     arr = embed_sentences(["a", "bb", "ccc"])
     assert isinstance(arr, np.ndarray)
     assert arr.shape == (3, 3)
@@ -33,7 +35,8 @@ def test_embed_returns_l2_normalized_array():
 
 
 
-def test_embed_accepts_one_shot_iterables():
+def test_embed_accepts_one_shot_iterables(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
     arr = embed_sentences(sentence for sentence in ["alpha", "beta"])
     assert arr.shape == (2, 3)
     assert np.allclose(np.linalg.norm(arr, axis=1), 1.0, atol=1e-6)
