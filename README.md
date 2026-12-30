@@ -67,24 +67,21 @@ The Python module provides an interface for generating lattice states and managi
 ### Core Functions
 
 ```python
-from cre import CrystallineEngine
+from visualize import DOCUMENTS, build_lattice, save_lattice_state
 
-# Create engine and generate lattice
-engine = CrystallineEngine()
-state = engine.generate_lattice(size=4, topics=['quantum', 'crispr', 'batteries'])
+# Build the sample research lattice using the configured embedding backend
+lattice = build_lattice(DOCUMENTS)
 
-# Save state to JSON
-with open('lattice_state.json', 'w') as f:
-    import json
-    json.dump(state, f)
+# Export the state consumed by visualizer.html
+save_lattice_state(lattice, "lattice_state.json")
 ```
 
 ### Module Architecture
 
 - **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
-- **`interface.py`** - HTML/JS integration and visualizer loading
-- **`ingestion_security.py`** - Content filtering and topic classification
+- **`interface.py`** - Radial semantic-query scoring over lattice nodes
+- **`ingestion_security.py`** - Structural validation of citation digest lists (not source authentication)
 - **`utils.py`** - Helper functions for geometry and math operations
 
 ## 🧪 Testing
@@ -103,7 +100,7 @@ Tests verify:
 - Three.js and canvas initialization
 - Node and edge counts from lattice_state.json
 - Controls and edge visibility toggling
-- Pointer interaction triggers a shockwave without JavaScript errors
+- The ripple control creates and cleans up a temporary scene object without JavaScript errors
 
 ## 📁 Project Structure
 
