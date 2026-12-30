@@ -8,7 +8,7 @@ BASE_URL = os.environ.get("VISUALIZER_URL", "http://127.0.0.1:8000/visualizer.ht
 
 def project_node_to_viewport(state, node, width, height):
     positions = [node["position"] for node in state["nodes"]]
-    max_abs = max(abs(value) for position in positions for value in position)
+    max_abs = max(0.001, max(abs(value) for position in positions for value in position))
     scale = 18 / max_abs if max_abs < 2 else (18 / max_abs if max_abs > 32 else 1)
     center = [
         sum(position[axis] for position in positions) / len(positions)
