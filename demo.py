@@ -46,7 +46,7 @@ def main():
         lattice.add_node(node)
 
     print(f"2. Krystal oprettet med {len(lattice.nodes)} noder og {len(lattice.edges)} semantiske bånd.")
-    print(f"   (baseline={lattice.baseline}, threshold=0.50)")
+    print(f"   (similarity baseline={lattice.baseline:.2f})")
 
     # 3. Afspænd krystallen (Phase-Change Relaxation)
     print("3. Afspænder gitteret i 300 tidsskridt...")
