@@ -209,7 +209,7 @@
         const halo=new THREE.Mesh(new THREE.SphereGeometry(.64,20,16),new THREE.MeshBasicMaterial({color:info.color,transparent:true,opacity:.075,side:THREE.BackSide}));
         mesh.add(halo);
         const labelSprite=createLabel(label);labelSprite.position.copy(position).add(new THREE.Vector3(0,.88,0));root.add(mesh,labelSprite);
-        const record={id,topic,label,position,mesh,label:labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0};
+        const record={id,topic,label,position,mesh,label:labelSprite,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0};
         record.label=labelSprite;record.labelText=label;record.mesh=mesh;record.topic=topic;record.id=id;record.degree=0;record.displayLabel=label;
         byId.set(id,record);return record;
       });
