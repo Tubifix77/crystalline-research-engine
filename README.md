@@ -34,7 +34,7 @@ A research exploration environment built around a physics-inspired knowledge lat
 
 2. **Install dependencies:**
    ```bash
-   pip install -r requirements.txt
+   pip install .
    ```
 
 3. **Generate lattice state (optional):**
@@ -92,9 +92,10 @@ with open('lattice_state.json', 'w') as f:
 Run the Playwright test suite:
 
 ```bash
-pip install playwright
-playwright install
+pip install -e ".[dev]"
+python -m playwright install chromium
 
+python -m pytest -q
 python test_visualizer.py
 ```
 
