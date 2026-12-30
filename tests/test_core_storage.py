@@ -72,3 +72,53 @@ def test_snapshot_contains_all_nodes():
     for nid, data in snap.items():
         assert "position" in data and len(data["position"]) == 3
         assert "amplitude" in data
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"mass": 0},
+        {"mass": float("nan")},
+        {"embedding": np.array([1.0, np.nan])},
+        {"position": np.array([0.0, np.inf, 0.0])},
+        {"velocity": np.array([0.0, 0.0])},
+    ],
+)
+def test_node_rejects_invalid_state(kwargs):
+    values = {
+        "id": "invalid",
+        "embedding": np.array([1.0, 0.0, 0.0]),
+        "position": np.zeros(3),
+        "velocity": np.zeros(3),
+    }
+    values.update(kwargs)
+    with pytest.raises(ValueError):
+        KnowledgeNode(**values)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"dt": 0},
+        {"dt": -0.1},
+        {"dt": float("nan")},
+        {"damping": -0.1},
+        {"damping": 1.1},
+        {"baseline": 1.1},
+    ],
+)
+def test_lattice_rejects_invalid_parameters(kwargs):
+    with pytest.raises(ValueError):
+        PhaseChangeLattice(**kwargs)
+
+
+def test_lattice_rejects_mismatched_embedding_dimensions():
+    lattice = PhaseChangeLattice()
+    lattice.add_node(
+        KnowledgeNode(id="first", embedding=np.array([1.0, 0.0, 0.0]))
+    )
+    with pytest.raises(ValueError, match="embedding dimension mismatch"):
+        lattice.add_node(
+            KnowledgeNode(id="second", embedding=np.array([1.0, 0.0]))
+        )
+    assert set(lattice.nodes) == {"first"}
