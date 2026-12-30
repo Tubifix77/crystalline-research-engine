@@ -113,35 +113,26 @@ def main():
     print("-" * 70)
     print("\nQuerying the lattice for 'quantum' related content...")
     
-    try:
-        query_engine = AcousticQueryEngine(lattice)
-        
-        # Use the same embedding backend and dimensionality as the indexed abstracts.
-        query_embedding = embed_sentences(
-            ["quantum computing and error correction"]
-        )[0]
-        origin_point = np.array([0.0, 0.0, 0.0])
-        result = query_engine.strike_query(query_embedding, origin_point, steps=20)
-        
-        if result:
-            print(f"\nFound {len(result)} relevant nodes:")
-            # strike_query returns KnowledgeNode objects, not tuples
-            for i, node in enumerate(result[:3], 1):
-                print(f"  {i}. Node '{node.id}': position={node.position}")
-    except Exception as e:
-        print(f"\nQuery failed: {e}")
-        print("This is expected if the query engine requires specific conditions.")
+    query_engine = AcousticQueryEngine(lattice)
+    # Use the same embedding backend and dimensionality as the indexed abstracts.
+    query_embedding = embed_sentences(
+        ["quantum computing and error correction"]
+    )[0]
+    origin_point = np.array([0.0, 0.0, 0.0])
+    result = query_engine.strike_query(query_embedding, origin_point, steps=20)
+
+    if result:
+        print(f"\nFound {len(result)} relevant nodes:")
+        for i, node in enumerate(result[:3], 1):
+            print(f"  {i}. Node '{node.id}': position={node.position}")
 
     # Show lattice final state
     print("-" * 70)
     print("\nLattice Visualization State:")
     
-    try:
-        print(f"\nNode positions in lattice:")
-        for nid, node in sorted(lattice.nodes.items()):
-            print(f"  {nid}: position={node.position}")
-    except Exception as e:
-        print(f"\nVisualization skipped: {type(e).__name__}: {e}")
+    print("\nNode positions in lattice:")
+    for nid, node in sorted(lattice.nodes.items()):
+        print(f"  {nid}: position={node.position}")
 
     print("\n" + "=" * 70)
     print("Demo completed successfully!")
