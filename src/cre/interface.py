@@ -1,15 +1,10 @@
 # src/cre/interface.py
-"""Acoustic Query Engine – propagates semantic waves through the lattice.
-
-The query engine is intentionally lightweight so it can run on a CPU in a
-production environment.  For GPU‑accelerated rendering, the amplitude field of
-each node can be sent to a WebGL/WebGPU renderer in a front‑end.
-"""
+"""Acoustic-style semantic query over the spatial lattice."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Iterable, List
+import math
+from typing import List
 
 import numpy as np
 
@@ -17,37 +12,36 @@ from .core_storage import KnowledgeNode, PhaseChangeLattice
 
 
 class AcousticQueryEngine:
-    """Implements a wave‑based query mechanism.
-
-    Parameters
-    ----------
-    lattice : PhaseChangeLattice
-        The lattice instance to query.
-    wave_speed : float
-        Speed of the semantic wave in lattice units per second.
-    """
+    """Rank lattice nodes by semantic resonance within a radial wave band."""
 
     def __init__(self, lattice: PhaseChangeLattice, wave_speed: float = 2.0):
+        if not math.isfinite(float(wave_speed)) or wave_speed <= 0:
+            raise ValueError("wave_speed must be finite and positive")
         self.lattice = lattice
-        self.c = wave_speed
+        self.c = float(wave_speed)
 
     def strike_query(
         self, query_embedding: np.ndarray, origin_point: np.ndarray, steps: int = 20
     ) -> List[KnowledgeNode]:
-        """Propagate a wave and return nodes sorted by amplitude.
+        """Propagate a radial query band and return nodes sorted by amplitude."""
+        if isinstance(steps, bool) or not isinstance(steps, int) or steps < 0:
+            raise ValueError("steps must be a non-negative integer")
 
-        Parameters
-        ----------
-        query_embedding : np.ndarray
-            Semantic vector tuned to the user query.
-        origin_point : np.ndarray
-            3‑D coordinate where the wave originates.
-        steps : int
-            Number of discrete propagation steps.
-        """
+        query_embedding = np.asarray(query_embedding, dtype=float)
+        origin_point = np.asarray(origin_point, dtype=float)
+        if query_embedding.ndim != 1 or query_embedding.size == 0:
+            raise ValueError("query_embedding must be a non-empty 1-D vector")
+        if not np.all(np.isfinite(query_embedding)):
+            raise ValueError("query_embedding must contain only finite values")
+        if origin_point.shape != (3,) or not np.all(np.isfinite(origin_point)):
+            raise ValueError("origin_point must be a finite 3-element vector")
 
-        # Reset amplitudes
         for node in self.lattice.nodes.values():
+            if node.embedding.size != query_embedding.size:
+                raise ValueError(
+                    f"query embedding dimension mismatch: expected {node.embedding.size}, "
+                    f"received {query_embedding.size}"
+                )
             node.amplitude = 0.0
 
         for step in range(steps):
@@ -60,14 +54,14 @@ class AcousticQueryEngine:
                     attenuation = 1.0 / (1.0 + 0.2 * dist)
                     node.amplitude += resonance * attenuation
 
-        # Return nodes sorted by amplitude (descending)
-        return sorted(self.lattice.nodes.values(), key=lambda n: n.amplitude, reverse=True)
+        return sorted(
+            self.lattice.nodes.values(),
+            key=lambda node: node.amplitude,
+            reverse=True,
+        )
 
 
-# Demo entrypoint – remove for production
 if __name__ == "__main__":  # pragma: no cover
-    import numpy as np
-
     lattice = PhaseChangeLattice()
     for i in range(10):
         lattice.add_node(
@@ -79,5 +73,5 @@ if __name__ == "__main__":  # pragma: no cover
         )
     engine = AcousticQueryEngine(lattice)
     results = engine.strike_query(np.random.randn(3), np.zeros(3), steps=15)
-    for n in results[:5]:
-        print(n.id, n.amplitude)
+    for node in results[:5]:
+        print(node.id, node.amplitude)
