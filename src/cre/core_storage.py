@@ -1,14 +1,14 @@
 # src/cre/core_storage.py
-"""Core storage module – Phase‑Change Lattice.
+"""Core storage module – Phase-Change Lattice.
 
-The lattice is a physics simulation where each node holds an embedding, a 3‑D coordinate,
-and optional dynamic attributes.  The lattice relaxes with a simple Velocity‑Verlet
-integrator.  For production use, the simulation can be accelerated via GPU or FMM.
+The lattice stores semantic vectors and 3-D node state, then relaxes connected
+nodes with a damped spring-style integrator.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from typing import Dict, Tuple
 
 import numpy as np
@@ -16,26 +16,8 @@ import numpy as np
 
 @dataclass
 class KnowledgeNode:
-    """Represents a knowledge element in the lattice.
-    
-    Attributes
-    ----------
-    id : str
-        Unique identifier.
-    embedding : np.ndarray
-        Semantic vector (unit‑norm by convention).
-    position : np.ndarray
-        Current 3‑D coordinate in the lattice.  Defaults to a small Gaussian jitter to avoid singularities.
-    velocity : np.ndarray
-        Momentum vector; defaults to zero.
-    mass : float
-        Citation weight or empirical confidence; >0.
-    amplitude : float
-        Current vibrational energy used by the query engine.
-    metadata : dict
-        Additional node attributes (e.g., topic, title).
-    """
-    
+    """A knowledge element with an embedding and dynamic 3-D state."""
+
     id: str
     embedding: np.ndarray
     position: np.ndarray = field(default_factory=lambda: np.random.normal(0.0, 0.1, size=3))
@@ -43,111 +25,117 @@ class KnowledgeNode:
     mass: float = 1.0
     amplitude: float = 0.0
     metadata: dict = field(default_factory=dict)
-    
+
     def __post_init__(self) -> None:
-        if self.embedding.ndim != 1:
-            raise ValueError("embedding must be a 1‑D array")
-        if self.position.ndim != 1 or self.position.size != 3:
-            raise ValueError("position must be a 3‑element vector")
-        if self.mass <= 0:
-            raise ValueError("mass must be positive")
+        if not isinstance(self.id, str) or not self.id.strip():
+            raise ValueError("id must be a non-empty string")
+
+        self.embedding = np.asarray(self.embedding, dtype=float)
+        self.position = np.asarray(self.position, dtype=float)
+        self.velocity = np.asarray(self.velocity, dtype=float)
+
+        if self.embedding.ndim != 1 or self.embedding.size == 0:
+            raise ValueError("embedding must be a non-empty 1-D array")
+        if not np.all(np.isfinite(self.embedding)):
+            raise ValueError("embedding must contain only finite values")
+        if self.position.shape != (3,) or not np.all(np.isfinite(self.position)):
+            raise ValueError("position must be a finite 3-element vector")
+        if self.velocity.shape != (3,) or not np.all(np.isfinite(self.velocity)):
+            raise ValueError("velocity must be a finite 3-element vector")
+        if not math.isfinite(float(self.mass)) or self.mass <= 0:
+            raise ValueError("mass must be finite and positive")
+        if not math.isfinite(float(self.amplitude)):
+            raise ValueError("amplitude must be finite")
+        if not isinstance(self.metadata, dict):
+            raise ValueError("metadata must be a dictionary")
 
 
 class PhaseChangeLattice:
-    """Physics‑driven lattice of knowledge nodes.
+    """Physics-inspired lattice of knowledge nodes.
 
     Parameters
     ----------
     damping : float
-        Global damping coefficient (0–1).  A value of 1 means no energy loss.
+        Global damping coefficient in the inclusive range 0–1.
     dt : float
-        Integration time step.
+        Positive integration time step.
+    baseline : float
+        Cosine-similarity threshold in the inclusive range -1–1.
     """
 
     def __init__(self, damping: float = 0.85, dt: float = 0.05, baseline: float = 0.72):
-        self.nodes: Dict[str, KnowledgeNode] = {}
-        # Edges are stored as a dict of stiffness values.  Positive = attraction, negative = repulsion.
-        self.edges: Dict[Tuple[str, str], float] = {}
-        self.damping = damping
-        self.dt = dt
-        self.baseline = baseline
+        if not math.isfinite(float(damping)) or not 0 <= damping <= 1:
+            raise ValueError("damping must be between 0 and 1")
+        if not math.isfinite(float(dt)) or dt <= 0:
+            raise ValueError("dt must be finite and positive")
+        if not math.isfinite(float(baseline)) or not -1 <= baseline <= 1:
+            raise ValueError("baseline must be between -1 and 1")
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
+        self.nodes: Dict[str, KnowledgeNode] = {}
+        # Positive stiffness represents attraction.
+        self.edges: Dict[Tuple[str, str], float] = {}
+        self.damping = float(damping)
+        self.dt = float(dt)
+        self.baseline = float(baseline)
 
     def add_node(self, node: KnowledgeNode) -> None:
-        """Insert a node and automatically create edges to existing nodes.
-        
-        Edge stiffness is the cosine similarity minus a neutral baseline.  Pairs with
-        similarity above the baseline attract, below repel.  Weak edges are filtered out.
-        """
+        """Insert a node and connect it to existing sufficiently similar nodes."""
+        if not isinstance(node, KnowledgeNode):
+            raise TypeError("node must be a KnowledgeNode")
         if node.id in self.nodes:
             raise KeyError(f"Node id {node.id!r} already exists")
-        self.nodes[node.id] = node
+        if self.nodes:
+            expected_dimensions = next(iter(self.nodes.values())).embedding.size
+            if node.embedding.size != expected_dimensions:
+                raise ValueError(
+                    f"embedding dimension mismatch: expected {expected_dimensions}, "
+                    f"received {node.embedding.size}"
+                )
+
         for other_id, other_node in self.nodes.items():
-            if other_id == node.id:
-                continue
             similarity = float(np.dot(node.embedding, other_node.embedding))
             if similarity > self.baseline:
                 key = (node.id, other_id) if node.id < other_id else (other_id, node.id)
                 self.edges[key] = similarity - self.baseline
+        self.nodes[node.id] = node
 
     def relax_step(self) -> None:
-        """Advance the lattice by one time step using Velocity‑Verlet with energy decay.
-
-        The simulation is intentionally simple for clarity.  Production
-        deployments should replace this with a GPU kernel or a hierarchical
-        force‑calculation algorithm.
-        """
+        """Advance the lattice by one damped spring-style integration step."""
         forces: Dict[str, np.ndarray] = {nid: np.zeros(3) for nid in self.nodes}
 
-        # Compute spring forces
         for (id_a, id_b), stiffness in self.edges.items():
             node_a = self.nodes[id_a]
             node_b = self.nodes[id_b]
             delta = node_b.position - node_a.position
             dist = np.linalg.norm(delta) + 1e-6
             direction = delta / dist
-
-            # Rest length based on bond stiffness
             rest_length = 1.0 / (abs(stiffness) + 0.1)
             displacement = dist - rest_length
-            force_magnitude = stiffness * displacement
-            force_vec = direction * force_magnitude
-
+            force_vec = direction * stiffness * displacement
             forces[id_a] += force_vec
             forces[id_b] -= force_vec
 
-        # Integrate positions and velocities (Velocity-Verlet style with damping force)
         for nid, node in self.nodes.items():
             accel = forces[nid] / node.mass
-            
-            # Add explicit damping force opposite to velocity
-            damping_force = -node.velocity * node.mass * (1 - self.damping) / self.dt
-            total_accel = accel + damping_force / node.mass
-            
+            damping_force = -node.velocity * (1 - self.damping) / self.dt
+            total_accel = accel + damping_force
             node.velocity = node.velocity + total_accel * self.dt
             node.position += node.velocity * self.dt
 
-
-
     def total_energy(self) -> float:
         """Return the total mechanical energy (kinetic + potential)."""
-        kinetic = sum(0.5 * n.mass * np.dot(n.velocity, n.velocity) for n in self.nodes.values())
+        kinetic = sum(
+            0.5 * n.mass * np.dot(n.velocity, n.velocity)
+            for n in self.nodes.values()
+        )
         potential = 0.0
         for (id_a, id_b), stiffness in self.edges.items():
             node_a = self.nodes[id_a]
             node_b = self.nodes[id_b]
-            delta = node_b.position - node_a.position
-            dist = np.linalg.norm(delta)
+            dist = np.linalg.norm(node_b.position - node_a.position)
             rest_length = 1.0 / (abs(stiffness) + 0.1)
             potential += 0.5 * abs(stiffness) * (dist - rest_length) ** 2
-        return kinetic + potential
-
-    # ------------------------------------------------------------------
-    # Utility methods for tests and debugging
-    # ------------------------------------------------------------------
+        return float(kinetic + potential)
 
     def snapshot(self) -> Dict[str, Dict[str, float]]:
         """Return a serialisable snapshot of node positions and amplitudes."""
@@ -160,13 +148,8 @@ class PhaseChangeLattice:
         }
 
 
-# ----------------------------------------------------------------------
-# Example usage (can be removed from the production package)
-# ----------------------------------------------------------------------
 if __name__ == "__main__":  # pragma: no cover
     lattice = PhaseChangeLattice()
-    import numpy as np
-
     for i in range(5):
         lattice.add_node(
             KnowledgeNode(
