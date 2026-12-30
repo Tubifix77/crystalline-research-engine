@@ -87,10 +87,10 @@ def main():
             lattice_state, "bio_contra", 1440, 900
         )
         page.mouse.click(node_x, node_y)
-        expect(page.locator("#inspector")).to_have_class("visible")
+        expect(page.locator("#inspector")).to_be_visible()
         expect(page.locator("#inspect-id")).to_have_text("bio_contra")
         page.keyboard.press("Escape")
-        expect(page.locator("#inspector")).not_to_have_class("visible")
+        expect(page.locator("#inspector")).to_be_hidden()
 
         # Visibility controls update their accessible pressed state.
         page.get_by_role("button", name="Connections", exact=True).click()
