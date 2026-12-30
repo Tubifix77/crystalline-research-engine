@@ -7,7 +7,7 @@ Provides the three main modules:
 * ingestion_security – topological gate verification
 * interface – acoustic query engine
 
-The package follows the layout described in the prompt and is fully type‑checked.
+The public API is intentionally small; see the individual modules for implementation details.
 """
 
 from .core_storage import PhaseChangeLattice, KnowledgeNode
