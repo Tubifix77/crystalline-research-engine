@@ -40,6 +40,9 @@ jobs:
           python visualize.py --output /tmp/generated_lattice_state.json
           python -c "import json; data=json.load(open('/tmp/generated_lattice_state.json', encoding='utf-8')); assert len(data['nodes']) == 14; assert data['num_nodes'] == 14"
 
+      - name: Smoke-test package demo
+        run: python -m cre.demo
+
       - name: Start local HTTP server
         run: |
           python -m http.server 8000 > /tmp/visualizer-http.log 2>&1 &
