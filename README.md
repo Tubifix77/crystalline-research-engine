@@ -108,6 +108,7 @@ Tests verify:
 - Three.js and canvas initialization
 - Node and edge counts from lattice_state.json
 - Controls and edge visibility toggling
+- Clicking a rendered node opens its inspector; Escape clears the selection
 - The ripple control creates and cleans up a temporary scene object without JavaScript errors
 
 ## 📁 Project Structure
