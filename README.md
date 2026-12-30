@@ -5,6 +5,7 @@ A research exploration environment built around a physics-inspired knowledge lat
 ## 🚀 Features
 
 - **3D Knowledge Lattice** - Explore the positions and relationships exported by the Python engine
+- **Semantic Spatial Projection** - Node positions are derived from embedding vectors using principal component analysis (PCA)
 - **Concept Search** - Find nodes by identifier, title, or research domain
 - **Domain Navigation** - Filter the lattice by its actual topic metadata
 - **Node Inspection** - Select a concept to inspect its identifier, domain, embedding dimensions, and connection count
