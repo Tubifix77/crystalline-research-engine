@@ -28,12 +28,51 @@ DOCUMENTS = [
 ]
 
 
+def project_embeddings_to_3d(embeddings):
+    """Project an NxD embedding matrix into centered 3-D PCA coordinates."""
+    matrix = np.asarray(embeddings, dtype=float)
+    if matrix.ndim != 2 or matrix.shape[0] == 0 or matrix.shape[1] == 0:
+        raise ValueError("embeddings must be a non-empty 2-D matrix")
+    if not np.all(np.isfinite(matrix)):
+        raise ValueError("embeddings must contain only finite values")
+
+    centered = matrix - matrix.mean(axis=0, keepdims=True)
+    _, _, components = np.linalg.svd(centered, full_matrices=False)
+    component_count = min(3, components.shape[0])
+    positions = np.zeros((matrix.shape[0], 3), dtype=float)
+    if component_count:
+        positions[:, :component_count] = centered @ components[:component_count].T
+    return positions
+
+
 def build_lattice(documents):
-    """Build a lattice from document tuples (id, topic, abstract)."""
+    """Build a lattice and place nodes using PCA of their semantic embeddings."""
+    documents = list(documents)
+    if not documents:
+        raise ValueError("at least one document is required")
+
+    try:
+        doc_ids, topics, abstracts = zip(*documents)
+    except ValueError:
+        raise ValueError("each document must be an (id, topic, abstract) tuple") from None
+
+    embeddings = np.asarray(embed_sentences(list(abstracts)), dtype=float)
+    if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
+        raise ValueError(
+            f"embedding backend returned {embeddings.shape}; "
+            f"expected {len(documents)} embedding rows"
+        )
+    positions = project_embeddings_to_3d(embeddings)
+
     lattice = PhaseChangeLattice()
-    for doc_id, topic, abstract in documents:
-        embedding = embed_sentences([abstract])[0]
-        node = KnowledgeNode(id=doc_id, embedding=np.asarray(embedding, dtype=float))
+    for doc_id, topic, abstract, embedding, position in zip(
+        doc_ids, topics, abstracts, embeddings, positions
+    ):
+        node = KnowledgeNode(
+            id=doc_id,
+            embedding=embedding,
+            position=position,
+        )
         node.metadata.update({"topic": topic, "abstract": abstract})
         lattice.add_node(node)
     return lattice
