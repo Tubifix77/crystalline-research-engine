@@ -17,7 +17,7 @@ def main():
         
         # Give minimal time for initial render - check if ready immediately
         loading_state = page.evaluate('''() => {
-            const loading = document.getElementById('loading');
+            const loading = document.getElementById('loading-overlay');
             if (!loading) return false;
             const opacity = window.getComputedStyle(loading).opacity;
             return parseFloat(opacity) > 0.5;
@@ -31,7 +31,7 @@ def main():
             
             # Check again
             loading_state = page.evaluate('''() => {
-                const loading = document.getElementById('loading');
+                const loading = document.getElementById('loading-overlay');
                 if (!loading) return false;
                 const opacity = window.getComputedStyle(loading).opacity;
                 return parseFloat(opacity) > 0.5;
@@ -64,7 +64,7 @@ def main():
         
         # Check if loading overlay is actually visible (opacity < 1)
         loading_visible = page.evaluate('''() => {
-            const loading = document.getElementById('loading');
+            const loading = document.getElementById('loading-overlay');
             if (!loading) return false;
             // If opacity is set to 0 via style, it's effectively hidden
             const opacity = window.getComputedStyle(loading).opacity;
@@ -79,7 +79,7 @@ def main():
             
             # Try again - if it's still there, just verify page loaded and lattice exists
             loading_visible = page.evaluate('''() => {
-                const loading = document.getElementById('loading');
+                const loading = document.getElementById('loading-overlay');
                 if (!loading) return false;
                 const opacity = window.getComputedStyle(loading).opacity;
                 return parseFloat(opacity) > 0.5;
@@ -90,7 +90,7 @@ def main():
         
         # First, let's use JavaScript to check if loading overlay exists and hide it if needed
         js_hide_loading = page.evaluate('''() => {
-            const loading = document.getElementById('loading');
+            const loading = document.getElementById('loading-overlay');
             if (loading) {
                 // Hide loading overlay by setting opacity to 0 and removing transition
                 loading.style.opacity = '0';
@@ -112,7 +112,7 @@ def main():
         # Final validation - check structure and that click didn't crash anything
         final_state = page.evaluate('''() => {
             const canvasContainer = document.querySelector('#canvas-container');
-            const loading = document.getElementById('loading');
+            const loading = document.getElementById('loading-overlay');
             
             return {
                 canvasExists: !!canvasContainer,

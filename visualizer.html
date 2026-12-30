@@ -180,6 +180,7 @@
     </style>
 </head>
 <body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
     <div id="canvas-container">
         <div id="loading-overlay">
             <div id="loading-spinner"></div>
@@ -208,9 +209,10 @@
     </div>
 
     <script>
-        let scene, camera, renderer, clock, nodesData = [], edgesData = [], shockwaveGeometries = [], 
+        let scene, camera, renderer, clock, nodesData = [], edgesData = [], 
             animationTime = 0, timeScale = 1, showEdges = true, useWireframe = false;
         let raycaster, mouse, nodeSprites = [];
+        let shockwaveGeometry;
         
         const colorMap = {
             'Quantum': '#00FFFF',      // Cyan for Quantum
@@ -253,13 +255,13 @@
                 mouse = new THREE.Vector2();
                 
                 // Create shockwave geometry - define this once before node creation
-                const shockwaveGeometry = new THREE.SphereGeometry(0.8, 16, 16);
+                shockwaveGeometry = new THREE.SphereGeometry(0.8, 16, 16);
                 
                 // Wait for JSON to load
                 document.getElementById('loading-text').textContent = "LOADING LATTICE DATA";
                 
                 try {
-                    const response = await fetch('lattice_state.json');
+                    const response = await fetch('visualizer_data.json');
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     
                     let data = await response.json();
