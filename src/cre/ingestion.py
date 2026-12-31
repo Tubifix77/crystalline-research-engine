@@ -322,7 +322,13 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                     title = pdf_info["title"]
                 if pdf_info:
                     doc_metadata["pdf_info"] = dict(pdf_info)
-            method = "pypdf+pytesseract" if ocr_used else "pypdf"
+            method = ("pypdf+pytesseract[%s]" % ocr_language) if ocr_used else "pypdf"
+            if ocr_used:
+                doc_metadata["ocr"] = {
+                    "engine": "tesseract",
+                    "language": ocr_language,
+                    "render_scale": 2,
+                }
         except IngestionError:
             raise
         except ImportError as error:
