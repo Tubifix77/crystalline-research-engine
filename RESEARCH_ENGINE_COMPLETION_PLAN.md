@@ -1,0 +1,34 @@
+# Research Engine Completion Plan
+
+**Purpose:** A temporary, working checklist for turning the current prototype into a dependable, evidence-grounded research assistant. Work through the five steps in order, one step at a time. Update this document as each step is completed. **Delete this document when all five steps are complete.**
+
+## 1. Research document ingestion
+- [ ] Ingest papers and other research sources (PDFs, URLs, and documents).
+- [ ] Extract usable text, metadata, sections, references, and stable source locations (page/section/paragraph).
+- [ ] Handle malformed, scanned, duplicate, and unsupported documents explicitly rather than silently losing content.
+
+## 2. Claims and evidence representation
+- [ ] Extract atomic claims and supporting or opposing evidence.
+- [ ] Store sources, claims, evidence passages, methods, and relationships as distinct, linked records.
+- [ ] Preserve exact passage locations so every claim can be traced back to its source.
+
+## 3. Source and citation verification
+- [ ] Generate citations from stored source passages, never invented references.
+- [ ] Verify that cited sources exist and that cited passages actually support the associated claims.
+- [ ] Expose missing, weak, indirect, or conflicting evidence and retain provenance throughout the pipeline.
+
+## 4. Research analysis and synthesis
+- [ ] Retrieve relevant evidence across the corpus and answer questions using that evidence.
+- [ ] Identify agreements, contradictions, research gaps, dependencies, and competing explanations.
+- [ ] Produce balanced synthesis with uncertainty and limitations clearly stated; do not present similarity links as verified evidence relationships.
+
+## 5. Research assistant experience and readiness
+- [ ] Provide a usable workflow to ingest sources, ask questions, inspect citations, and explore evidence relationships.
+- [ ] Build evaluation datasets and measure retrieval quality, citation correctness, and answer faithfulness.
+- [ ] Harden security, reliability, error handling, reproducibility, and performance; document remaining limitations.
+
+## Completion rule
+
+A step is complete only when its functionality is implemented, covered by appropriate automated tests, and its acceptance criteria are demonstrated. Run the full CI suite for each merged increment. Do not call the project production-ready until the evaluation and readiness work in Step 5 supports that claim.
+
+**After all five steps are checked and verified:** delete this temporary plan document.
