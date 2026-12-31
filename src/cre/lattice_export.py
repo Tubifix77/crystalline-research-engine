@@ -125,11 +125,13 @@ def export_lattice(
                    p.text AS passage_text, p.char_start AS passage_char_start,
                    p.char_end AS passage_char_end, p.page_number, p.paragraph_number,
                    p.section_path_json, de.document_id, de.title, de.metadata_json,
-                   d.content_sha256
+                   d.content_sha256, er.method AS extraction_method, er.provider,
+                   er.model, er.model_version, er.prompt_version, er.status AS run_status
             FROM evidence_records e
             JOIN passages p ON p.span_id = e.span_id
             JOIN document_extractions de ON de.extraction_id = p.extraction_id
             JOIN documents d ON d.document_id = de.document_id
+            LEFT JOIN extraction_runs er ON er.run_id = e.extraction_run_id
             ORDER BY e.evidence_id
         """)]
         relations = [dict(row) for row in connection.execute("""
@@ -268,7 +270,12 @@ def export_lattice(
                 "document_id": row["document_id"], "document_title": row["title"],
                 "content_sha256": row["content_sha256"],
                 "document_metadata": _json_value(row["metadata_json"], field="evidence.metadata_json", default={}),
-                "extraction_run_id": row["extraction_run_id"],
+                "extraction": {
+                    "run_id": row["extraction_run_id"], "method": row["extraction_method"],
+                    "provider": row["provider"], "model": row["model"],
+                    "model_version": row["model_version"], "prompt_version": row["prompt_version"],
+                    "run_status": row["run_status"],
+                },
                 "attributes": _json_value(row["attributes_json"], field="evidence.attributes_json", default={}),
             },
         })
