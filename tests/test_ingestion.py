@@ -53,6 +53,29 @@ def test_html_extraction_omits_script_and_style_content_and_reads_title():
     assert ".x" not in document.extracted_text
 
 
+def test_html_extraction_omits_semantic_and_class_marked_boilerplate():
+    raw = b"""<html><body>
+    <header><p>Skip to main content</p></header>
+    <nav><a>Home</a><a>Login</a></nav>
+    <div class="cookie-consent"><p>We use cookies.</p></div>
+    <div id="sidebar"><p>Related articles</p></div>
+    <div aria-hidden="true"><p>Hidden overlay text</p></div>
+    <main><article>
+      <h1>Programmable metamaterials</h1>
+      <p>Active unit cells enable tunable mechanical responses.</p>
+    </article></main>
+    <footer><p>Copyright notice</p></footer>
+    </body></html>"""
+    document = ingest_bytes(raw, "file:///paper.html", filename="paper.html")
+
+    assert "Active unit cells enable tunable mechanical responses." in document.extracted_text
+    for boilerplate in (
+        "Skip to main content", "Home", "Login", "We use cookies.",
+        "Related articles", "Hidden overlay text", "Copyright notice",
+    ):
+        assert boilerplate not in document.extracted_text
+
+
 def test_ingestion_rejects_empty_and_unsupported_sources():
     with pytest.raises(IngestionError, match="non-empty"):
         ingest_bytes(b"", "file:///empty.txt", filename="empty.txt")
