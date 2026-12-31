@@ -5,7 +5,7 @@ import argparse
 import numpy as np
 
 from cre.core_storage import KnowledgeNode, PhaseChangeLattice
-from cre.embedding import embed_sentences
+from cre.embedding import embed_sentences_with_provenance
 from cre.interface import AcousticQueryEngine
 
 
@@ -45,7 +45,7 @@ def main(argv=None):
 
     def embed(texts):
         options = {"allow_random_fallback": True} if args.allow_random_fallback else {}
-        return embed_sentences(texts, **options)
+        return embed_sentences_with_provenance(texts, **options)
 
     print("=" * 70)
     print("Crystalline Research Engine — Research Lattice Demo")
@@ -59,7 +59,10 @@ def main(argv=None):
     texts = [abstract for _, abstract in documents]
 
     print(f"\nEmbedding {len(texts)} research abstracts...")
-    embeddings = embed(texts)
+    embeddings, provenance = embed(texts)
+    print(f"  Embedding provider: {provenance['provider']}")
+    print(f"  Embedding model: {provenance['model'] or 'n/a'}")
+    print(f"  Semantic embeddings: {provenance['semantic']}")
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise RuntimeError(
             f"Embedding backend returned {embeddings.shape}; "
@@ -88,7 +91,10 @@ def main(argv=None):
 
     query_text = "quantum computing and error correction"
     print(f"\nQuerying: {query_text!r}")
-    query_embedding = embed([query_text])[0]
+    query_embeddings, query_provenance = embed([query_text])
+    if query_provenance != provenance:
+        raise RuntimeError("Query and lattice embeddings came from different backends.")
+    query_embedding = query_embeddings[0]
     results = AcousticQueryEngine(lattice).strike_query(
         query_embedding,
         np.zeros(3),
