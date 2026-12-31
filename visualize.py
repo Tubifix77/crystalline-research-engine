@@ -59,7 +59,10 @@ def build_lattice(documents, *, allow_random_fallback=False):
     except ValueError:
         raise ValueError("each document must be an (id, topic, abstract) tuple") from None
 
-    embedding_options = {\"allow_random_fallback\": True} if allow_random_fallback else {}\n    embeddings = np.asarray(\n        embed_sentences(list(abstracts), **embedding_options), dtype=float\n    )
+    embedding_options = {"allow_random_fallback": True} if allow_random_fallback else {}
+    embeddings = np.asarray(
+        embed_sentences(list(abstracts), **embedding_options), dtype=float
+    )
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise ValueError(
             f"embedding backend returned {embeddings.shape}; "
@@ -123,6 +126,11 @@ def main(argv=None):
         description="Generate a Crystalline Research Engine lattice export."
     )
     parser.add_argument(
+        "--allow-random-fallback",
+        action="store_true",
+        help="Use explicitly non-semantic random vectors (demo/testing only).",
+    )
+    parser.add_argument(
         "--output",
         default="lattice_state.json",
         help="Path for the generated JSON state (default: lattice_state.json).",
@@ -130,7 +138,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     print("Building PhaseChangeLattice with the available embedding backend...")
-    lattice = build_lattice(\n        DOCUMENTS, allow_random_fallback=args.allow_random_fallback\n    )
+    lattice = build_lattice(
+        DOCUMENTS, allow_random_fallback=args.allow_random_fallback
+    )
     save_lattice_state(lattice, args.output)
 
 
