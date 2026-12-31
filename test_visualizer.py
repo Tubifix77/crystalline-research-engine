@@ -511,6 +511,17 @@ def research_visualizer_edge_cases_browser_check():
         expect(page.locator("#provenance")).to_contain_text("Research export unavailable")
         expect(page.locator("#mode-title")).to_have_text("/ Explorer")
         expect(page.locator("#node-count")).to_have_text("14")
+
+        state["graph"] = {
+            "schema_version": 999,
+            "graph_type": "research_evidence",
+            "nodes": [],
+            "edges": [],
+        }
+        page.get_by_role("button", name="Research evidence").click()
+        expect(page.locator("#provenance")).to_contain_text("Research export unavailable")
+        expect(page.locator("#mode-title")).to_have_text("/ Explorer")
+        expect(page.locator("#node-count")).to_have_text("14")
         assert not page_errors, "Page errors: " + "; ".join(page_errors)
         assert not console_errors, "Console errors: " + "; ".join(console_errors)
         browser.close()
