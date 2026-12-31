@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import json
 import math
 import re
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .ingestion import TextSpan
 from .research_records import (
