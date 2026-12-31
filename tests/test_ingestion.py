@@ -361,3 +361,39 @@ def test_pdf_metadata_populates_bibliographic_fields():
     assert document.title == "A PDF Research Study"
     assert bib["authors"] == ["Ada Lovelace", "Grace Hopper"]
     assert bib["keywords"] == ["AI", "science"]
+
+
+def test_pdf_sections_abstract_and_references_keep_page_and_passage_links(monkeypatch):
+    class FakePage:
+        def extract_text(self):
+            return (
+                "Abstract\nThis is the abstract.\nIntroduction\nMain text.\n"
+                "References\n[1] Smith, A. (2020). First.\n"
+                "[2] Doe, B. (2021). Second."
+            )
+
+    class FakeReader:
+        def __init__(self, stream, strict=False):
+            self.is_encrypted = False
+            self.metadata = None
+            self.pages = [FakePage()]
+
+    monkeypatch.setattr("pypdf.PdfReader", FakeReader)
+    document = ingest_bytes(b"synthetic pdf bytes", "file:///study.pdf", filename="study.pdf")
+
+    abstract_spans = [
+        span for span in document.spans
+        if span.section_path and span.section_path[-1] == "Abstract"
+    ]
+    reference_spans = [
+        span for span in document.spans
+        if span.section_path and span.section_path[-1] == "References"
+    ]
+    references = document.metadata["bibliographic"]["references"]
+
+    assert [span.text for span in abstract_spans] == ["This is the abstract."]
+    assert all(span.page_number == 1 for span in reference_spans)
+    assert len(references) == 2
+    assert all(reference["page_number"] == 1 for reference in references)
+    assert all(reference["span_id"] in {span.span_id for span in reference_spans}
+               for reference in references)
