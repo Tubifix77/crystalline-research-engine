@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Tuple
 
 
 INTEGRITY_STATUSES = {
-    "verified_source", "source_missing", "source_location_missing",
+    "stored_source_match", "source_missing", "source_location_missing",
     "source_hash_mismatch", "passage_missing", "quote_mismatch",
 }
 
@@ -237,7 +237,7 @@ def generate_citations_for_claim(store, claim_id: str, *, style: str = "apa7") -
         elif not quote_matches:
             integrity_status = "quote_mismatch"
         else:
-            integrity_status = "verified_source"
+            integrity_status = "stored_source_match"
 
         extraction_metadata = extraction["metadata"] if extraction else {}
         bibliographic = extraction_metadata.get("bibliographic", {})
