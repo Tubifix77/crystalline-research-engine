@@ -38,7 +38,7 @@ def _parser():
     extract.add_argument("--model", required=True, help="Ollama chat model")
     extract.add_argument("--model-version")
     extract.add_argument("--max-passage-chars", type=int, default=12000)
-    extract.add_argument("--model-timeout", type=float, default=180.0, help="maximum seconds for each Ollama extraction request")
+    extract.add_argument("--model-timeout", type=float, default=180.0, help="maximum seconds for each Ollama model request")
 
     verify = commands.add_parser("verify", help="verify whether stored evidence passages support their claims")
     verify.add_argument("document_id")
@@ -96,7 +96,7 @@ def _parser():
     workflow.add_argument("--min-score", type=float, default=0.0)
     workflow.add_argument("--ocr", action="store_true")
     workflow.add_argument("--timeout", type=float, default=15.0)
-    workflow.add_argument("--model-timeout", type=float, default=180.0, help="maximum seconds for each Ollama extraction request")
+    workflow.add_argument("--model-timeout", type=float, default=180.0, help="maximum seconds for each Ollama model request")
     workflow.add_argument("--max-bytes", type=int, default=20 * 1024 * 1024)
     workflow.add_argument("--max-pages", type=int, default=1000)
     workflow.add_argument("--ocr-language", default="eng")
