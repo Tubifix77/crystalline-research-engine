@@ -237,7 +237,7 @@ def test_url_ingestion_rejects_unknown_content_type(monkeypatch):
         ingest_url("https://example.org/download")
 
 
-def test_source_store_migrates_schema_v1_to_v3(tmp_path):
+def test_source_store_migrates_schema_v1_to_v4(tmp_path):
     database = tmp_path / "legacy.sqlite3"
     with sqlite3.connect(str(database)) as db:
         db.execute("CREATE TABLE schema_info (version INTEGER NOT NULL)")
@@ -262,14 +262,14 @@ def test_source_store_migrates_schema_v1_to_v3(tmp_path):
     with sqlite3.connect(str(database)) as db:
         version = db.execute("SELECT version FROM schema_info").fetchone()[0]
         columns = {row[1] for row in db.execute("PRAGMA table_info(source_locations)")}
-    assert version == 3
+    assert version == 4
     assert "metadata_json" in columns
     with sqlite3.connect(str(database)) as db:
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
     assert {"extraction_runs", "claims", "evidence_records", "claim_evidence",
-            "research_methods", "claim_methods"}.issubset(tables)
+            "research_methods", "claim_methods", "extraction_run_passages"}.issubset(tables)
 
 
 def test_url_ingestion_rejects_non_finite_timeout():
@@ -764,14 +764,14 @@ def test_evidence_record_requires_offsets_for_repeated_excerpt():
         )
 
 
-def test_source_store_migrates_schema_v2_to_v3(tmp_path):
+def test_source_store_migrates_schema_v2_to_v4(tmp_path):
     database = tmp_path / "version-two.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
         db.execute("UPDATE schema_info SET version = 2")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 3
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 4
 
 
 def test_research_record_foreign_keys_reject_orphan_relationships(tmp_path):
@@ -784,3 +784,33 @@ def test_research_record_foreign_keys_reject_orphan_relationships(tmp_path):
 
     with pytest.raises(sqlite3.IntegrityError):
         store.link_claim_evidence(link)
+
+
+def test_extraction_run_passage_outputs_and_failures_are_auditable(tmp_path):
+    document = ingest_bytes(
+        b"An important source passage.", "file:///source.txt", filename="source.txt"
+    )
+    store = SQLiteSourceStore(str(tmp_path / "run-passages.sqlite3"))
+    store.save(document)
+    run = ExtractionRun.create("claim_evidence_extraction", "ollama-chat-json")
+    store.save_extraction_run(run)
+    span = document.spans[0]
+
+    store.save_extraction_run_passage(
+        run.run_id, span.span_id, "completed",
+        raw_response='{"claims":[]}',
+    )
+    rows = store.list_extraction_run_passages(run.run_id)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "completed"
+    assert rows[0]["raw_response"] == '{"claims":[]}'
+    assert rows[0]["document_id"] == document.document_id
+
+    store.save_extraction_run_passage(
+        run.run_id, span.span_id, "failed",
+        raw_response="not-json", error="invalid JSON",
+    )
+    rows = store.list_extraction_run_passages(run.run_id)
+    assert rows[0]["status"] == "failed"
+    assert rows[0]["error"] == "invalid JSON"
+    assert rows[0]["raw_response"] == "not-json"

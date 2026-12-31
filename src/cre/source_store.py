@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class SQLiteSourceStore:
@@ -106,6 +106,17 @@ class SQLiteSourceStore:
                     completed_at TEXT,
                     error TEXT
                 );
+                CREATE TABLE IF NOT EXISTS extraction_run_passages (
+                    run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    span_id TEXT NOT NULL REFERENCES passages(span_id),
+                    status TEXT NOT NULL CHECK(status IN ('pending','completed','failed','skipped')),
+                    raw_response TEXT,
+                    error TEXT,
+                    processed_at TEXT,
+                    PRIMARY KEY(run_id, span_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_run_passages_run
+                    ON extraction_run_passages(run_id, status);
                 CREATE TABLE IF NOT EXISTS claims (
                     claim_id TEXT PRIMARY KEY,
                     text TEXT NOT NULL,
@@ -179,6 +190,9 @@ class SQLiteSourceStore:
                         )
                     version = 2
                 if version == 2:
+                    db.execute("UPDATE schema_info SET version = 3")
+                    version = 3
+                if version == 3:
                     db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
                 elif version != SCHEMA_VERSION:
                     raise RuntimeError("unsupported source-store schema version %s" % version)
@@ -536,3 +550,57 @@ class SQLiteSourceStore:
                 ORDER BY cm.rowid
             """, (claim_id,)).fetchall()
             return [dict(row) for row in rows]
+
+
+    def save_extraction_run_passage(
+        self,
+        run_id: str,
+        span_id: str,
+        status: str,
+        *,
+        raw_response: Optional[str] = None,
+        error: Optional[str] = None,
+        processed_at: Optional[str] = None,
+    ) -> None:
+        """Persist the per-passage result or failure from a structured extraction run."""
+        allowed = {"pending", "completed", "failed", "skipped"}
+        if status not in allowed:
+            raise ValueError("unsupported run-passage status: %s" % status)
+        if status in {"completed", "failed", "skipped"} and processed_at is None:
+            from datetime import datetime, timezone
+            processed_at = datetime.now(timezone.utc).isoformat()
+        with self._connection() as db:
+            if db.execute(
+                "SELECT 1 FROM extraction_runs WHERE run_id = ?", (run_id,)
+            ).fetchone() is None:
+                raise ValueError("unknown extraction run: %s" % run_id)
+            self._require_span(db, span_id)
+            db.execute("""
+                INSERT INTO extraction_run_passages (
+                    run_id, span_id, status, raw_response, error, processed_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(run_id, span_id) DO UPDATE SET
+                    status = excluded.status,
+                    raw_response = excluded.raw_response,
+                    error = excluded.error,
+                    processed_at = excluded.processed_at
+            """, (run_id, span_id, status, raw_response, error, processed_at))
+
+    def list_extraction_run_passages(self, run_id: str):
+        """Return per-passage model outputs and failures for an extraction run."""
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT rp.run_id, rp.span_id, rp.status, rp.raw_response,
+                       rp.error, rp.processed_at, p.page_number,
+                       p.char_start, p.char_end, p.section_path_json,
+                       de.document_id
+                FROM extraction_run_passages rp
+                JOIN passages p ON p.span_id = rp.span_id
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                WHERE rp.run_id = ?
+                ORDER BY p.ordinal
+            """, (run_id,)).fetchall()
+            return [
+                dict(row, section_path=json.loads(row["section_path_json"]))
+                for row in rows
+            ]
