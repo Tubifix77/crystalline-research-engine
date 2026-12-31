@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
+from math import isfinite
 from datetime import datetime, timezone
 from email.message import Message
 import ipaddress
@@ -332,9 +333,9 @@ def ingest_url(
     original URL is retained as the source location. Deployments processing
     untrusted URLs should additionally enforce outbound network restrictions.
     """
-    if not isinstance(timeout, (int, float)) or timeout <= 0:
+    if not isinstance(timeout, (int, float)) or not isfinite(timeout) or timeout <= 0:
         raise IngestionError("timeout must be positive")
-    if not isinstance(max_bytes, int) or max_bytes <= 0:
+    if type(max_bytes) is not int or max_bytes <= 0:
         raise IngestionError("max_bytes must be a positive integer")
 
     _validate_remote_url(url)
@@ -352,7 +353,10 @@ def ingest_url(
             content_length = headers.get("Content-Length")
             if content_length:
                 try:
-                    if int(content_length) > max_bytes:
+                    declared_length = int(content_length)
+                    if declared_length < 0:
+                        raise IngestionError("source returned an invalid Content-Length")
+                    if declared_length > max_bytes:
                         raise IngestionError("source exceeds the configured size limit")
                 except ValueError:
                     raise IngestionError("source returned an invalid Content-Length") from None
