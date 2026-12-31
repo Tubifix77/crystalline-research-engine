@@ -1089,13 +1089,13 @@ class SQLiteSourceStore:
                 item = dict(finding)
                 item["claim_ids"] = [
                     value[0] for value in db.execute(
-                        "SELECT claim_id FROM synthesis_finding_claims WHERE finding_id = ?",
+                        "SELECT claim_id FROM synthesis_finding_claims WHERE finding_id = ? ORDER BY rowid",
                         (item["finding_id"],),
                     ).fetchall()
                 ]
                 item["evidence_ids"] = [
                     value[0] for value in db.execute(
-                        "SELECT evidence_id FROM synthesis_finding_evidence WHERE finding_id = ?",
+                        "SELECT evidence_id FROM synthesis_finding_evidence WHERE finding_id = ? ORDER BY rowid",
                         (item["finding_id"],),
                     ).fetchall()
                 ]
