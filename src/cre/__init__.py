@@ -18,6 +18,11 @@ from .ingestion import (
     TextSpan, ingest_bytes, ingest_file, ingest_many, ingest_url,
 )
 from .source_store import SQLiteSourceStore
+from .retrieval import (
+    EmbeddingModelMismatchError, EvidenceIndexSummary, NonSemanticEmbeddingError,
+    ResearchIndexNotBuiltError, ResearchIndexStaleError, ResearchRetriever,
+    ResearchRetrievalError, RetrievedEvidence,
+)
 from .claim_extraction import ClaimExtractionError, ExtractionSummary, OllamaClaimEvidenceExtractor
 from .citations import (
     CitationGenerationSummary, CitationRecord, CitationVerificationRecord,
@@ -46,6 +51,14 @@ __all__ = [
     "ingest_many",
     "ingest_url",
     "SQLiteSourceStore",
+    "ResearchRetriever",
+    "RetrievedEvidence",
+    "EvidenceIndexSummary",
+    "ResearchRetrievalError",
+    "ResearchIndexNotBuiltError",
+    "ResearchIndexStaleError",
+    "EmbeddingModelMismatchError",
+    "NonSemanticEmbeddingError",
     "ExtractionRun",
     "ClaimRecord",
     "EvidenceRecord",
