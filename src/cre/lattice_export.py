@@ -135,9 +135,13 @@ def export_lattice(
             ORDER BY e.evidence_id
         """)]
         relations = [dict(row) for row in connection.execute("""
-            SELECT relation_id, claim_id, evidence_id, extraction_run_id,
-                   stance, confidence, rationale
-            FROM claim_evidence ORDER BY relation_id
+            SELECT ce.relation_id, ce.claim_id, ce.evidence_id, ce.extraction_run_id,
+                   ce.stance, ce.confidence, ce.rationale,
+                   er.method AS extraction_method, er.provider, er.model,
+                   er.model_version, er.prompt_version, er.status AS run_status
+            FROM claim_evidence ce
+            LEFT JOIN extraction_runs er ON er.run_id = ce.extraction_run_id
+            ORDER BY ce.relation_id
         """)]
         citations = [dict(row) for row in connection.execute("""
             SELECT citation_id, claim_id, evidence_id, source_location_id, style,
@@ -319,7 +323,15 @@ def export_lattice(
             "assessment_state": state,
             "metadata": {
                 "relation_id": relation["relation_id"],
-                "extraction_run_id": relation["extraction_run_id"],
+                "extraction": {
+                    "run_id": relation["extraction_run_id"],
+                    "method": relation["extraction_method"],
+                    "provider": relation["provider"],
+                    "model": relation["model"],
+                    "model_version": relation["model_version"],
+                    "prompt_version": relation["prompt_version"],
+                    "run_status": relation["run_status"],
+                },
                 "stance": relation["stance"], "confidence": relation["confidence"],
                 "rationale": relation["rationale"], "citations": related_citations,
             },
