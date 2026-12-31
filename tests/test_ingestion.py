@@ -823,11 +823,11 @@ def test_source_store_migrates_schema_v4_to_v8(tmp_path):
         db.execute("UPDATE schema_info SET version = 4")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 7
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 8
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
-    assert {"citations", "citation_verifications", "evidence_embeddings"}.issubset(tables)
+    assert {"citations", "citation_verifications", "evidence_embeddings", "research_syntheses", "synthesis_findings"}.issubset(tables)
 
 
 def test_source_store_migrates_schema_v5_to_v8(tmp_path):
@@ -837,11 +837,11 @@ def test_source_store_migrates_schema_v5_to_v8(tmp_path):
         db.execute("UPDATE schema_info SET version = 5")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 7
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 8
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
-    assert {"citation_verifications", "evidence_embeddings"}.issubset(tables)
+    assert {"citation_verifications", "evidence_embeddings", "research_syntheses", "synthesis_findings"}.issubset(tables)
 
 
 def test_source_store_migrates_schema_v6_to_v8(tmp_path):
@@ -851,11 +851,11 @@ def test_source_store_migrates_schema_v6_to_v8(tmp_path):
         db.execute("UPDATE schema_info SET version = 6")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 7
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 8
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
-    assert "evidence_embeddings" in tables
+    assert {"evidence_embeddings", "research_syntheses", "synthesis_findings"}.issubset(tables)
 
 
 def test_source_store_migrates_schema_v7_to_v8(tmp_path):
