@@ -130,6 +130,12 @@
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
     let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[],adjacency=new Map();
+    let currentMode='exploratory',selectedEdge=null;
+    const researchPalette={
+      claim:{name:'Claims',color:0x60a5fa,css:'#60a5fa'},
+      evidence:{name:'Evidence',color:0xa78bfa,css:'#a78bfa'},
+      source:{name:'Sources',color:0x94a3b8,css:'#94a3b8'}
+    };
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -141,7 +147,7 @@
       return new THREE.Vector3(...coordinates.map(Number));
     }
     function edgePairs(raw){
-      if(Array.isArray(raw))return raw.map(e=>Array.isArray(e)?{a:e[0],b:e[1],weight:1}:{a:e.source??e.from,b:e.target??e.to,weight:e.weight??e.stiffness??1});
+      if(Array.isArray(raw))return raw.map(e=>Array.isArray(e)?{a:e[0],b:e[1],weight:1}:{...e,a:e.source??e.from,b:e.target??e.to,weight:e.weight??e.stiffness??1});
       if(raw&&typeof raw==='object')return Object.entries(raw).map(([key,weight])=>{
         const parts=key.split(/→|->|,/).map(x=>x.trim());
         return parts.length>=2?{a:parts[0],b:parts[1],weight:Number(weight)||0}:null;
@@ -184,17 +190,38 @@
       window.visualizerRippledNodeIds=reached;
     }
     function setSelection(record){
-      selected=record;
+      selectedEdge=null;selected=record;
+      edgeRecords.forEach(edge=>{edge.line.material.opacity=edge.baseOpacity;});
       nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=(record&&n===record)?0.32:0.1;if(n!==record)n.mesh.scale.setScalar(1);});
       $('inspector').classList.toggle('visible',Boolean(record));
       if(!record)return;
+      const metadata=record.raw.metadata||{};
       $('inspect-title').textContent=record.displayLabel;
       $('inspect-topic').textContent=record.topic;
-      $('inspect-summary').textContent=record.raw.metadata?.abstract||record.raw.abstract||record.raw.description||'No abstract was included in this lattice export.';
+      $('inspect-summary').textContent=currentMode==='research'
+        ? JSON.stringify(metadata,null,2)
+        : (metadata.abstract||record.raw.abstract||record.raw.description||'No abstract was included in this lattice export.');
       $('inspect-id').textContent=record.id;
       $('inspect-links').textContent=record.degree;
-      $('inspect-dim').textContent=record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied';
+      $('inspect-dim').textContent=record.type||'concept';
       nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=n===record?0.32:0.1;n.mesh.scale.setScalar(n===record?1.32:1);});
+    }
+    function setEdgeSelection(edge){
+      selected=null;selectedEdge=edge;
+      nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=.1;n.mesh.scale.setScalar(1);});
+      edgeRecords.forEach(item=>{item.line.material.opacity=item===edge?.95:item.baseOpacity;});
+      $('inspector').classList.add('visible');
+      $('inspect-title').textContent=edge.type+' relationship';
+      $('inspect-topic').textContent=edge.a.displayLabel+' → '+edge.b.displayLabel;
+      $('inspect-summary').textContent=JSON.stringify({
+        assessment_state:edge.assessmentState,
+        polarity:edge.polarity,
+        weight:edge.weight,
+        metadata:edge.metadata
+      },null,2);
+      $('inspect-id').textContent=edge.id;
+      $('inspect-links').textContent=String(edge.weight);
+      $('inspect-dim').textContent=edge.assessmentState||edge.polarity;
     }
     function matches(record){
       const topicOK=activeTopic==='*'||record.topic===activeTopic;
