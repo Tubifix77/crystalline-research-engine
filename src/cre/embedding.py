@@ -54,11 +54,14 @@ def embed_sentences(
 
     Backend priority is Sentence Transformers, then Ollama nomic-embed-text,
     then all-minilm. If none is usable, raise EmbeddingBackendUnavailable.
-    Random vectors require explicit opt-in and are never semantic.
+    Random vectors require explicit opt-in and are never semantic. When
+    return_metadata=True, return (vectors, provenance) with the actual backend.
     """
     sentence_list = list(sentences)
     if not sentence_list:
-        return np.empty((0, 0), dtype=np.float32)
+        empty = np.empty((0, 0), dtype=np.float32)
+        provenance = {"backend": None, "model": None, "semantic": False}
+        return (empty, provenance) if return_metadata else empty
     if any(not isinstance(sentence, str) for sentence in sentence_list):
         raise TypeError("all sentences must be strings")
 
