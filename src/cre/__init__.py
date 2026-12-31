@@ -18,6 +18,7 @@ from .ingestion import (
     TextSpan, ingest_bytes, ingest_file, ingest_many, ingest_url,
 )
 from .source_store import SQLiteSourceStore
+from .claim_extraction import ClaimExtractionError, ExtractionSummary, OllamaClaimEvidenceExtractor
 from .research_records import (
     ClaimEvidenceLink, ClaimMethodLink, ClaimRecord, EvidenceRecord,
     ExtractionRun, ResearchMethod,
@@ -44,4 +45,7 @@ __all__ = [
     "ClaimEvidenceLink",
     "ResearchMethod",
     "ClaimMethodLink",
+    "ClaimExtractionError",
+    "ExtractionSummary",
+    "OllamaClaimEvidenceExtractor",
 ]
