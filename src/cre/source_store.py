@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -29,9 +30,11 @@ class SQLiteSourceStore:
         self._initialize()
 
     def _connect(self):
-        connection = sqlite3.connect(self.database_path)
+        connection = sqlite3.connect(self.database_path, timeout=30.0)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 30000")
+        connection.execute("PRAGMA synchronous = NORMAL")
         return connection
 
     @contextmanager
@@ -46,6 +49,7 @@ class SQLiteSourceStore:
 
     def _initialize(self) -> None:
         with self._connection() as db:
+            db.execute("PRAGMA journal_mode = WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS schema_info (version INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS documents (
@@ -1111,3 +1115,40 @@ class SQLiteSourceStore:
                 FROM research_syntheses ORDER BY created_at DESC LIMIT ?
             """, (limit,)).fetchall()
             return [dict(row) for row in rows]
+
+
+    def backup_to(self, destination: str) -> str:
+        """Create a consistent SQLite backup, including committed WAL content."""
+        destination = os.path.abspath(os.fspath(destination))
+        source_path = os.path.abspath(self.database_path)
+        if destination == source_path:
+            raise ValueError("backup destination must differ from the live database")
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        source = sqlite3.connect(source_path, timeout=30.0)
+        target = sqlite3.connect(destination, timeout=30.0)
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+            source.close()
+        return destination
+
+    def integrity_check(self):
+        """Check SQLite page integrity and foreign-key consistency."""
+        with self._connection() as db:
+            integrity_rows = db.execute("PRAGMA integrity_check").fetchall()
+            foreign_key_rows = db.execute("PRAGMA foreign_key_check").fetchall()
+        integrity_messages = [row[0] for row in integrity_rows]
+        return {
+            "integrity_ok": integrity_messages == ["ok"],
+            "integrity_messages": integrity_messages,
+            "foreign_key_violations": [
+                {
+                    "table": row[0],
+                    "rowid": row[1],
+                    "parent_table": row[2],
+                    "foreign_key_index": row[3],
+                }
+                for row in foreign_key_rows
+            ],
+        }
