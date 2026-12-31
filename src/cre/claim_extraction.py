@@ -213,28 +213,65 @@ class OllamaClaimEvidenceExtractor:
         document_id: str,
         *,
         extraction_id: Optional[str] = None,
+        resume_run_id: Optional[str] = None,
     ) -> ExtractionSummary:
-        passages = store.list_passages(document_id, extraction_id=extraction_id)
-        if not passages:
-            raise ClaimExtractionError("document has no stored passages to extract")
+        resume_statuses = {}
+        if resume_run_id is not None:
+            run = store.get_extraction_run(resume_run_id)
+            if run is None:
+                raise ClaimExtractionError("unknown extraction run: %s" % resume_run_id)
+            if run["task_type"] != "claim_evidence_extraction" or run["method"] != "ollama-chat-json":
+                raise ClaimExtractionError("run is not a resumable Ollama claim extraction")
+            if run["status"] == "completed":
+                raise ClaimExtractionError("completed extraction runs cannot be resumed")
+            if run["model"] != self.model or run["model_version"] != self.model_version:
+                raise ClaimExtractionError("resume model and model version must match the original run")
+            if run["prompt_version"] != PROMPT_VERSION:
+                raise ClaimExtractionError("resume prompt version does not match the original run")
+            configuration = run["configuration"]
+            if configuration.get("temperature") != self.temperature:
+                raise ClaimExtractionError("resume temperature must match the original run")
+            if configuration.get("max_passage_chars") != self.max_passage_chars:
+                raise ClaimExtractionError("resume max_passage_chars must match the original run")
+            original_extraction_id = configuration.get("source_extraction_id")
+            if extraction_id is not None and extraction_id != original_extraction_id:
+                raise ClaimExtractionError("resume extraction_id does not match the original run")
+            extraction_id = original_extraction_id
+            passages = store.list_passages(document_id, extraction_id=extraction_id)
+            if not passages:
+                raise ClaimExtractionError("original source extraction has no stored passages")
+            extraction = store.get_extraction(extraction_id)
+            if extraction is None or extraction["document_id"] != document_id:
+                raise ClaimExtractionError("resume document does not match the original run")
+            resume_statuses = {
+                item["span_id"]: item
+                for item in store.list_extraction_run_passages(resume_run_id)
+            }
+            store.update_extraction_run(resume_run_id, "running", error=None, completed_at=None)
+            run_id = resume_run_id
+        else:
+            passages = store.list_passages(document_id, extraction_id=extraction_id)
+            if not passages:
+                raise ClaimExtractionError("document has no stored passages to extract")
+            run = ExtractionRun.create(
+                "claim_evidence_extraction",
+                "ollama-chat-json",
+                provider="ollama",
+                model=self.model,
+                model_version=self.model_version,
+                prompt_version=PROMPT_VERSION,
+                configuration={
+                    "temperature": self.temperature,
+                    "max_passage_chars": self.max_passage_chars,
+                    "request_timeout_seconds": self.request_timeout,
+                    "offset_unit": "unicode_code_points",
+                    "source_extraction_id": extraction_id or passages[0]["extraction_id"],
+                },
+            )
+            store.save_extraction_run(run)
+            run_id = run.run_id
 
         client = self._client()
-        run = ExtractionRun.create(
-            "claim_evidence_extraction",
-            "ollama-chat-json",
-            provider="ollama",
-            model=self.model,
-            model_version=self.model_version,
-            prompt_version=PROMPT_VERSION,
-            configuration={
-                "temperature": self.temperature,
-                "max_passage_chars": self.max_passage_chars,
-                "request_timeout_seconds": self.request_timeout,
-                "offset_unit": "unicode_code_points",
-                "source_extraction_id": extraction_id or passages[0]["extraction_id"],
-            },
-        )
-        store.save_extraction_run(run)
 
         processed = failed = skipped = claims_saved = evidence_saved = methods_saved = 0
         warnings: List[str] = []
@@ -250,6 +287,13 @@ class OllamaClaimEvidenceExtractor:
                         "passage_index": passage_index, "passage_total": total_passages,
                         "span_id": span_id, "message": message,
                     })
+            prior = resume_statuses.get(span_id)
+            if prior is not None and prior["status"] in {"completed", "skipped"}:
+                skipped += 1
+                if prior["status"] == "skipped" and prior.get("error"):
+                    failures.append(prior["error"])
+                report("skipped", "already " + prior["status"])
+                continue
             text = str(passage["text"])
             if len(text) > self.max_passage_chars:
                 message = (
@@ -257,7 +301,7 @@ class OllamaClaimEvidenceExtractor:
                     % (span_id, len(text), self.max_passage_chars)
                 )
                 store.save_extraction_run_passage(
-                    run.run_id, span_id, "skipped", error=message
+                    run_id, span_id, "skipped", error=message
                 )
                 skipped += 1
                 failures.append(message)
@@ -268,7 +312,7 @@ class OllamaClaimEvidenceExtractor:
             timed_out = False
             passage_errors: List[str] = []
             try:
-                store.save_extraction_run_passage(run.run_id, span_id, "pending")
+                store.save_extraction_run_passage(run_id, span_id, "pending")
                 report("started")
                 raw_response = self._chat(client, passage)
                 payload = json.loads(raw_response)
@@ -320,7 +364,7 @@ class OllamaClaimEvidenceExtractor:
                             rationale = evidence_item.get("rationale")
                             evidence = EvidenceRecord.from_span(
                                 span,
-                                run.run_id,
+                                run_id,
                                 quote_text=quote,
                                 char_start=span.char_start + start,
                                 char_end=span.char_start + end,
@@ -331,7 +375,7 @@ class OllamaClaimEvidenceExtractor:
                         claim = ClaimRecord.from_text(
                             claim_text,
                             span_id,
-                            run.run_id,
+                            run_id,
                             claim_type=claim_type,
                             attributes={
                                 key: value for key, value in item.items()
@@ -345,7 +389,7 @@ class OllamaClaimEvidenceExtractor:
                             link = ClaimEvidenceLink.create(
                                 claim.claim_id,
                                 evidence.evidence_id,
-                                run.run_id,
+                                run_id,
                                 stance=stance,
                                 confidence=confidence,
                                 rationale=rationale if isinstance(rationale, str) else None,
@@ -379,7 +423,7 @@ class OllamaClaimEvidenceExtractor:
                             method = ResearchMethod.from_text(
                                 name,
                                 span_id,
-                                run.run_id,
+                                run_id,
                                 method_type=method_type,
                                 description=method_item.get("description")
                                 if isinstance(method_item.get("description"), str) else None,
@@ -391,7 +435,7 @@ class OllamaClaimEvidenceExtractor:
                             )
                             store.save_method(method)
                             store.link_claim_method(ClaimMethodLink.create(
-                                claim.claim_id, method.method_id, run.run_id,
+                                claim.claim_id, method.method_id, run_id,
                                 relation_type=relation_type,
                             ))
                             methods_saved += 1
@@ -403,13 +447,13 @@ class OllamaClaimEvidenceExtractor:
                 if passage_errors:
                     raise ValueError("; ".join(passage_errors))
                 store.save_extraction_run_passage(
-                    run.run_id, span_id, "completed", raw_response=raw_response
+                    run_id, span_id, "completed", raw_response=raw_response
                 )
                 report("completed")
             except Exception as error:
                 message = "passage %s: %s" % (span_id, error)
                 store.save_extraction_run_passage(
-                    run.run_id, span_id, "failed",
+                    run_id, span_id, "failed",
                     raw_response=raw_response, error=message,
                 )
                 failures.append(message)
@@ -427,12 +471,12 @@ class OllamaClaimEvidenceExtractor:
 
         run_status = "failed" if failures else "completed"
         store.update_extraction_run(
-            run.run_id,
+            run_id,
             run_status,
             error="; ".join(failures) if failures else None,
         )
         return ExtractionSummary(
-            run_id=run.run_id,
+            run_id=run_id,
             document_id=document_id,
             passages_processed=processed,
             passages_failed=failed,

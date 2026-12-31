@@ -103,6 +103,49 @@ class ResearchAssistant:
             "citation_summaries": [asdict(summary) for summary in citation_summaries],
         }
 
+    def resume_extraction(
+        self,
+        run_id: str,
+        *,
+        request_timeout: float = 180.0,
+        progress_callback=None,
+    ):
+        """Resume unfinished passages in an existing extraction run."""
+        run = self.store.get_extraction_run(run_id)
+        if run is None:
+            raise ValueError("unknown extraction run: %s" % run_id)
+        configuration = run["configuration"]
+        extraction_id = configuration.get("source_extraction_id")
+        extraction = self.store.get_extraction(extraction_id) if extraction_id else None
+        if extraction is None:
+            raise ValueError("extraction run has no valid source extraction")
+        document_id = extraction["document_id"]
+        extractor = OllamaClaimEvidenceExtractor(
+            run["model"],
+            client=self.claim_client,
+            model_version=run["model_version"],
+            temperature=configuration.get("temperature", 0.0),
+            max_passage_chars=configuration.get("max_passage_chars", 12000),
+            request_timeout=request_timeout,
+            progress_callback=progress_callback,
+        )
+        summary = extractor.extract_document(
+            self.store,
+            document_id,
+            extraction_id=extraction_id,
+            resume_run_id=run_id,
+        )
+        claims = self.store.list_claims_for_document(document_id)
+        citation_summaries = [
+            generate_citations_for_claim(self.store, claim["claim_id"])
+            for claim in claims
+        ]
+        return {
+            "extraction": asdict(summary),
+            "claims": claims,
+            "citation_summaries": [asdict(item) for item in citation_summaries],
+        }
+
     def verify_document(
         self,
         document_id: str,
