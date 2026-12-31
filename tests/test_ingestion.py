@@ -881,8 +881,8 @@ def test_source_store_migrates_schema_v7_to_v8(tmp_path):
 
 def test_remote_dns_resolution_rejects_mixed_public_and_private_addresses(monkeypatch):
     monkeypatch.setattr(ingestion.socket, "getaddrinfo", lambda *args, **kwargs: [
-        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80)),
-        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80)),
+        (ingestion.socket.AF_INET, ingestion.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80)),
+        (ingestion.socket.AF_INET, ingestion.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80)),
     ])
     with pytest.raises(IngestionError, match="non-public"):
         ingestion._resolve_public_address("example.test", 80)
