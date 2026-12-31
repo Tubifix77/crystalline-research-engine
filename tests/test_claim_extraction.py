@@ -1,8 +1,6 @@
 import json
 
 from cre import (
-    ClaimEvidenceLink,
-    ClaimExtractionError,
     OllamaClaimEvidenceExtractor,
     SQLiteSourceStore,
     ingest_bytes,
