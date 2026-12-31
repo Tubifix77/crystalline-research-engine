@@ -87,3 +87,27 @@ def test_invalid_ollama_shape_is_not_hidden_by_retry(monkeypatch):
     )
     with pytest.raises(ValueError, match="expected 1 rows"):
         embed_sentences(["one sentence"])
+
+
+def test_embedding_provenance_identifies_ollama_model(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ollama", types.SimpleNamespace(embed=MockOllama().embed))
+    vectors, provenance = embedding_module.embed_sentences_with_provenance(["meaningful text"])
+    assert vectors.shape == (1, 3)
+    assert provenance == {
+        "provider": "ollama", "model": "nomic-embed-text",
+        "semantic": True, "status": "ok"
+    }
+
+
+def test_random_fallback_provenance_is_explicitly_nonsemantic(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ollama", None)
+    monkeypatch.setattr(embedding_module.np.random, "randn", lambda rows, dims: np.ones((rows, dims)))
+    with pytest.warns(RuntimeWarning, match="NOT semantic"):
+        _, provenance = embedding_module.embed_sentences_with_provenance(
+            ["toy"], allow_random_fallback=True
+        )
+    assert provenance["provider"] == "numpy-random"
+    assert provenance["semantic"] is False
+    assert provenance["status"] == "non-semantic-demo"
