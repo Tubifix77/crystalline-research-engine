@@ -34,7 +34,7 @@ def _research_store(tmp_path):
     store = SQLiteSourceStore(str(tmp_path / "research.sqlite3"))
     store.save(document)
     span = document.spans[0]
-    run = ExtractionRun.create("claim_evidence_extraction", "test-extractor")
+    run = ExtractionRun.create("claim_evidence_extraction", "fixture-extraction", provider="test-extractor")
     store.save_extraction_run(run)
 
     support_claim = ClaimRecord.from_text(
@@ -116,7 +116,7 @@ def test_export_contains_typed_nodes_provenance_and_assessed_edges(tmp_path):
     contradiction_edge = next(edge for edge in relation_edges if edge["source"] == "claim:" + contradiction_claim.claim_id)
     assert support_edge["assessment_state"] == "source_checked_model_assessed_support"
     assert support_edge["polarity"] == "attract"
-    assert support_edge["metadata"]["extraction"]["method"] == "claim_evidence_extraction"
+    assert support_edge["metadata"]["extraction"]["method"] == "fixture-extraction"
     assert support_edge["metadata"]["extraction"]["provider"] == "test-extractor"
     assert support_edge["metadata"]["citations"][0]["effective_verdict"] == "supports"
     assert contradiction_edge["assessment_state"] == "source_checked_model_assessed_contradiction"
