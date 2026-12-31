@@ -239,6 +239,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         spans=spans,
         extraction_status="partial" if warnings else "complete",
         extraction_method=method,
+        extractor_version=EXTRACTOR_VERSION,
         warnings=tuple(warnings),
     )
 
