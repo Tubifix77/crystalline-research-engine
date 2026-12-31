@@ -71,12 +71,17 @@ class _HTMLTextExtractor(HTMLParser):
         "script", "style", "noscript", "svg", "nav", "header", "footer",
         "aside", "form", "button", "dialog",
     }
-    BOILERPLATE_CLASS_TOKENS = {
+    BOILERPLATE_CLASS_NAMES = {
         "site-header", "site-footer", "main-nav", "primary-nav", "navigation",
-        "breadcrumb", "breadcrumbs", "cookie", "consent", "share", "social",
-        "advert", "advertisement", "banner", "modal", "popup", "toolbar",
-        "sidebar", "menu", "search",
+        "breadcrumb", "breadcrumbs", "cookie-consent", "consent-banner",
+        "share-tools", "social-links", "advert", "advertisement", "ad-container",
+        "modal", "popup", "toolbar", "sidebar", "menu", "search",
     }
+    BOILERPLATE_CLASS_PREFIXES = (
+        "site-header-", "site-footer-", "main-nav-", "primary-nav-",
+        "cookie-", "consent-", "share-", "social-", "advert-", "modal-",
+        "popup-", "toolbar-", "sidebar-", "breadcrumb-",
+    )
     VOID_TAGS = {
         "area", "base", "br", "col", "embed", "hr", "img", "input",
         "link", "meta", "param", "source", "track", "wbr",
@@ -99,16 +104,21 @@ class _HTMLTextExtractor(HTMLParser):
         if tag == "title":
             self.in_title = True
         attributes = {key.lower(): value for key, value in attrs if value is not None}
-        class_values = (attributes.get("class") or "").casefold().split()
-        class_tokens = set(class_values)
-        for value in class_values:
-            class_tokens.update(re.split(r"[-_]+", value))
-        id_token = (attributes.get("id") or "").casefold().replace("_", "-")
+        class_names = {
+            value.casefold().replace("_", "-")
+            for value in (attributes.get("class") or "").split()
+        }
+        id_name = (attributes.get("id") or "").casefold().replace("_", "-")
+        def is_boilerplate_name(value: str) -> bool:
+            return (
+                value in self.BOILERPLATE_CLASS_NAMES
+                or value.startswith(self.BOILERPLATE_CLASS_PREFIXES)
+            )
         is_boilerplate = (
             "hidden" in attributes
             or attributes.get("aria-hidden", "").casefold() == "true"
-            or bool(class_tokens.intersection(self.BOILERPLATE_CLASS_TOKENS))
-            or id_token in self.BOILERPLATE_CLASS_TOKENS
+            or any(is_boilerplate_name(value) for value in class_names)
+            or is_boilerplate_name(id_name)
         )
         if is_boilerplate and tag not in self.IGNORED_TAGS and tag not in self.VOID_TAGS:
             self.ignored_depth += 1
