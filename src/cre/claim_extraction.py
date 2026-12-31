@@ -265,6 +265,7 @@ class OllamaClaimEvidenceExtractor:
                 continue
 
             raw_response = None
+            timed_out = False
             passage_errors: List[str] = []
             try:
                 store.save_extraction_run_passage(run.run_id, span_id, "pending")
@@ -418,7 +419,7 @@ class OllamaClaimEvidenceExtractor:
                     "Timeout", "ReadTimeout", "ConnectTimeout", "WriteTimeout", "PoolTimeout"
                 }
             processed += 1
-            if "timed_out" in locals() and timed_out:
+            if timed_out:
                 failures.append(
                     "Extraction stopped after the Ollama request timeout; remaining passages were not attempted."
                 )
