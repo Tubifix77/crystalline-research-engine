@@ -1,233 +1,275 @@
-# Crystalline Research Engine 🧬
+# Crystalline Research Engine
 
-A research exploration environment built around a physics-inspired knowledge lattice. Research concepts are represented as nodes positioned in 3D space; semantic relationships become connections, while interactive ripples provide an intuitive way to explore the structure. The current sample spans quantum computing, CRISPR and genetics, battery technology, and contradictions.
+Crystalline Research Engine (CRE) is an experimental, local-first research assistant and 3D knowledge-lattice explorer. Its research workflow ingests source documents, extracts source-grounded claims and evidence, generates citations from stored records, optionally checks citation support, retrieves evidence semantically, and produces structured synthesis linked to retrieved evidence.
 
-## 🚀 Features
+**Status:** working research prototype, not a production-ready or independently validated research system. Automated tests and the synthetic evaluation smoke dataset check software behaviour and traceability; they do not establish factual accuracy or answer faithfulness.
 
-- **3D Knowledge Lattice** - Explore the positions and relationships exported by the Python engine
-- **Semantic Spatial Projection** - Node positions are derived from embedding vectors using principal component analysis (PCA)
-- **Concept Search** - Find nodes by identifier, title, or research domain
-- **Domain Navigation** - Filter the lattice by its actual topic metadata
-- **Node Inspection** - Select a concept to inspect its identifier, domain, embedding dimensions, and connection count
-- **Embedding Provenance** - A persistent status indicator distinguishes recorded semantic embeddings, explicitly non-semantic demo vectors, and legacy exports with unknown provenance
-- **Source Ingestion Foundation** - Local PDF, HTML, Markdown, and text files, as well as supported public web URLs, can be normalized into stable, source-addressable passages and persisted with their original bytes
-- **Graph-Propagating Ripples** - Click a node to send a visible pulse through its connected concepts; clicking empty space creates a local positional ripple
-- **Visual Controls** - Toggle connections, labels, and ambient motion; reset the camera
-- **Topic Color Coding** - Visual differentiation by research domain:
-  - 🟦 **Cyan** = Quantum Computing concepts
-  - 🟩 **Green** = CRISPR/Gene editing themes  
-  - 🟧 **Orange** = Battery/energy topics
-  - 🔴 **Red** = Paradoxes/contradictions
-- **Interactive Visualization** - Three.js is loaded from a CDN; an internet connection is required
-- **Local Development** - Run with Python's lightweight HTTP server
+## Implemented capabilities
 
-## 📦 Installation
+### Research workflow
+- **Document ingestion:** local PDF, HTML, Markdown, and plain-text files, plus supported public HTTP/HTTPS URLs.
+- **Source preservation:** original bytes, content SHA-256, source locations, versioned extraction outputs, stable passage IDs, and exact extracted-text offsets.
+- **Bibliographic extraction:** conservative title, author, DOI, venue, date, abstract, keyword, and reference-entry extraction from document metadata and text. Text-derived fields are heuristic and not independently verified.
+- **Optional OCR:** scanned PDF pages can be OCR-processed when explicitly enabled and the optional dependencies plus system Tesseract are installed.
+- **Claim and evidence extraction:** an Ollama chat model extracts typed claims, evidence excerpts, methods, and relationships from source passages. Raw model output and per-passage failures are retained.
+- **Citation generation and checking:** citations are built from stored source metadata and locations. A separate model-backed verifier assesses whether a cited passage supports, contradicts, qualifies, or fails to establish a claim. Integrity checks and support assessments are distinct.
+- **Semantic evidence retrieval:** indexed evidence retains exact passage context and embedding backend/model provenance. Retrieval refuses non-semantic vectors and detects stale or model-mismatched indexes.
+- **Evidence-grounded synthesis:** an Ollama chat model produces answers and structured findings (agreement, contradiction, research gap, dependency, and competing explanation), with references validated against retrieved evidence and persisted for inspection.
+- **Evaluation harness:** synthetic retrieval smoke data and metrics for retrieval, citation integrity/support coverage, synthesis reference validity, and finding-to-evidence traceability.
+- **SQLite workspace:** source and research records persist locally. WAL mode, a busy timeout, consistent backup, and integrity/foreign-key checks are available.
 
-### Prerequisites
-- Python 3.8+
-- Node.js (optional, for development)
+### 3D lattice visualizer
+The separate visualizer displays an exported concept lattice. Node positions are projected from embeddings using PCA; connections are based on the lattice similarity construction. Node-origin ripples propagate over actual graph edges, while empty-space clicks create local ripples.
 
-### Setup
+The visualizer is an exploratory view of the exported lattice. Its similarity links are not verified evidence relationships and it does not independently validate claims or citations.
 
-1. **Clone the repository:**
-   ```bash
-   git clone <your-repo-url>
-   cd crystalline-research-engine
-   ```
+## Requirements and installation
 
-2. **Install dependencies:**
-   ```bash
-   pip install .
-   ```
+- Python 3.8 or newer (as declared in pyproject.toml).
+- An Ollama service and suitable chat/embedding models for the full local research workflow.
+- Internet access in the browser to load Three.js from jsDelivr for the visualizer.
+- Optional system Tesseract installation for OCR.
 
-3. **Generate lattice state (optional):**
-   ```bash
-   python visualize.py --output lattice_state.json
-   ```
+Clone and install:
 
-## 🎮 Usage
+~~~bash
+git clone https://github.com/Tubifix77/crystalline-research-engine.git
+cd crystalline-research-engine
+python -m pip install .
+~~~
 
-The default installation does not install an embedding model. For meaningful semantic vectors, install one optional backend:
+Optional components:
 
-- **Local Ollama:** `pip install ".[ollama]"`, then make sure Ollama is running and `nomic-embed-text` is available (`ollama pull nomic-embed-text`).
-- **Sentence Transformers:** `pip install ".[sentence-transformers]"`; the model is downloaded the first time embeddings are requested.
+~~~bash
+# Ollama chat and embedding client
+python -m pip install ".[ollama]"
+ollama pull nomic-embed-text
 
-The embedding helper tries Sentence Transformers first, then Ollama's nomic-embed-text and all-minilm models. If no semantic backend works, it raises EmbeddingBackendUnavailable with setup instructions. It no longer silently substitutes random vectors, because that would create meaningless similarities, graph edges, and PCA positions.
+# Alternative embedding backend
+python -m pip install ".[sentence-transformers]"
 
-For a deliberately non-semantic toy demonstration only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). The command-line tools expose the same opt-in as --allow-random-fallback. This emits a runtime warning. Do not use this option for research, comparisons, or exported semantic lattices.
+# Scanned-PDF OCR (also requires system Tesseract)
+python -m pip install ".[ocr]"
 
-### Option 1: Lightweight HTTP Server
+# Development and tests
+python -m pip install -e ".[dev]"
+python -m playwright install chromium
+~~~
 
-```bash
-python visualize.py --output lattice_state.json
-python -m http.server 8000
-# Open http://localhost:8000/visualizer.html
-```
+The embedding helper tries Sentence Transformers first, then Ollama's nomic-embed-text and all-minilm models. If no semantic backend is available, it raises an error rather than silently inventing vectors. Random fallback is disabled by default and is not accepted by research retrieval.
 
-Every newly generated `lattice_state.json` includes an `embedding_provenance` object recording the backend, model and whether the vectors are semantic, plus `schema_version: 2`. Exports created before this field existed have unknown provenance; do not assume they were produced by a semantic backend.
+Ollama chat model names are supplied explicitly to extraction, verification, and synthesis commands. Pull and start a compatible chat model; for example:
 
-The visualizer displays the export's embedding provenance in its header. Semantic provenance is identified by backend and model; explicitly non-semantic demo vectors receive a warning; legacy exports without metadata are labelled unknown rather than being presented as semantic. This is provenance supplied by the exporter, not independent validation of embedding quality.
+~~~bash
+ollama pull llama3.1
+~~~
 
-The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
+The embedding model and chat model serve different purposes. Installing the Ollama Python extra does not itself install or start the Ollama service or download models.
 
-### Research source ingestion API
+## Quick start: research assistant
 
-The ingestion layer is separate from embeddings and the visualization lattice. It accepts local PDF, HTML, Markdown, and plain-text files, plus public HTTP/HTTPS URLs serving those formats. `ingest_many` handles mixed path/URL batches, keeps successes in input order, and reports per-source failures without discarding successful imports. URL fetching validates destinations and redirects, rejects non-public IP ranges and non-standard ports, applies a timeout, and caps response size. PDF extraction uses pypdf and preserves page numbers. Scanned PDFs can optionally be OCR-processed with `pip install ".[ocr]"` plus a system Tesseract installation; pass `ocr=True` to `ingest_file`, `ingest_url`, or `ingest_many`. OCR is opt-in and only runs on pages where text extraction returns no text. Per-page diagnostics record whether text came from native extraction, OCR, or remained unavailable. The default source-size limit is 20 MiB and the default PDF page limit is 1,000; callers can override `max_bytes` and `max_pages`. The URL checks are defense in depth, not a substitute for host/container outbound-network restrictions. Markdown passages retain heading paths. Every document is identified by its raw-content SHA-256, and every passage has a stable ID plus zero-based, end-exclusive character offsets into the stored extracted text.
+The installed command is cre-research. By default it creates research.sqlite3 in the current directory. Use --db PATH before the subcommand to choose another workspace.
 
-```python
+### One-command workflow
+
+The workflow command performs ingestion, claim/evidence extraction, citation generation, optional citation-support verification, semantic indexing, and synthesis:
+
+~~~bash
+cre-research --db research.sqlite3 workflow papers/study.pdf https://example.org/related-study.html \
+  --query "What evidence supports the proposed effect, and where do the sources disagree?" \
+  --extract-model llama3.1 \
+  --verify-model llama3.1 \
+  --synthesis-model llama3.1
+~~~
+
+The --verify-model option is optional. If omitted, citations remain unverified; synthesis is instructed to distinguish unverified evidence from verified support. The command emits JSON, including ingestion failures and stage results. A failed extraction for one document is reported rather than silently treated as successful.
+
+### Run each stage separately
+
+~~~bash
+# 1. Ingest local files and/or public URLs
+cre-research --db research.sqlite3 ingest papers/study.pdf https://example.org/related-study.html
+
+# 2. Use a document_id from the JSON output above
+cre-research --db research.sqlite3 extract DOCUMENT_ID --model llama3.1
+
+# 3. Optionally assess citation support
+cre-research --db research.sqlite3 verify DOCUMENT_ID --model llama3.1
+
+# 4. Build or refresh the semantic evidence index
+cre-research --db research.sqlite3 index
+
+# 5. Ask a question against indexed evidence
+cre-research --db research.sqlite3 ask "What do the sources say about the intervention?" --model llama3.1
+
+# Inspect stored results
+cre-research --db research.sqlite3 list
+cre-research --db research.sqlite3 show SYNTHESIS_ID
+cre-research --db research.sqlite3 inspect-evidence EVIDENCE_ID
+~~~
+
+Rebuild the index after adding or changing extracted evidence. The index records its embedding model and embedded-text hash; stale indexes and query/index model mismatches are rejected rather than silently mixed.
+
+### Ingestion limits and OCR
+
+The ingest and workflow commands accept:
+- --timeout (default 15 seconds per URL request)
+- --max-bytes (default 20 MiB per source)
+- --max-pages (default 1,000 PDF pages)
+- --ocr to enable OCR for PDF pages without native text
+- --ocr-language (default eng)
+
+The Python API exposes the same controls through ResearchAssistant.ingest_sources() and ResearchAssistant.run_workflow(). Local file ingestion also enforces byte and page limits.
+
+URL ingestion supports public HTTP/HTTPS destinations on standard ports. Redirect targets are revalidated, DNS answers are checked and pinned to the socket connection, the original hostname is retained for TLS verification, environment proxies are disabled, and response size/time are bounded. These controls are defense in depth, not a substitute for host/container outbound-network restrictions. Do not expose this prototype as an unrestricted URL-fetching service.
+
+## Source ingestion API
+
+The lower-level ingestion API can be used without running model extraction:
+
+~~~python
 from cre import SQLiteSourceStore, ingest_file, ingest_many, ingest_url
 
-source_path = "papers/example.pdf"
-document = ingest_file(source_path)
 store = SQLiteSourceStore("research.sqlite3")
+document = ingest_file("papers/example.pdf")
 store.save(document)
 
-# URLs are fetched with redirect validation and a bounded response size.
 remote = ingest_url("https://example.org/research-paper.pdf")
 store.save(remote)
 
-# Batch import continues when an individual source fails.
-batch = ingest_many(["papers/another-study.pdf", "https://example.org/study.html"])
+batch = ingest_many([
+    "papers/another-study.pdf",
+    "https://example.org/study.html",
+])
 for item in batch.documents:
     store.save(item)
 for failure in batch.failures:
     print(failure.source, failure.error_type, failure.message)
 
 for passage in store.list_passages(document.document_id):
-    print(passage["span_id"], passage["page_number"], passage["text"])
-```
+    print(
+        passage["span_id"], passage["page_number"],
+        passage["section_path"], passage["char_start"],
+        passage["char_end"], passage["text"],
+    )
+~~~
 
-Available bibliographic fields include title, authors, DOI, venue, publication date, abstract, keywords, and extracted reference entries. HTML citation metadata and PDF document information are preferred; text-based DOI/reference extraction is heuristic. Extracted reference entries retain source offsets and passage IDs when available. This metadata is source-derived and is not independently verified.
+Supported formats are PDF, HTML, Markdown, and plain text. PDF passages retain page numbers; Markdown/HTML extraction can retain heading paths; passages carry zero-based, end-exclusive offsets into stored extracted text. Every document is content-addressed by SHA-256. Identical bytes can have multiple source-location records.
 
-The SQLite store keeps original bytes separate from versioned extraction outputs and passage records. `SourceDocument` carries the original bytes into `store.save(document)`, so URL ingestion does not require fetching the source a second time. Identical content found at multiple locations is represented once with multiple source-location records. A future extractor version can add a new extraction and passage set without overwriting the old one. Empty or partially extractable sources carry explicit warnings. These records are intended to become the stable source layer for later claims, evidence, citations, and analysis; they are not themselves claims or verified evidence.
+ingest_many() preserves successful-document input order and reports failures separately, so one bad source does not discard other successful imports. Empty or partially extractable sources carry explicit warnings. OCR is opt-in and only attempted for pages without native extracted text.
 
-### Option 2: Full Demo
+Original bytes are stored separately from versioned extraction outputs and passage records. This source layer is the basis for later claims and evidence; ingestion alone does not establish that a document is reliable or that a passage supports a claim.
 
-```bash
-python demo.py
-```
+## Evaluation
 
-## 🎯 API
+A small synthetic smoke dataset is provided at evals/research_smoke.json. Seed it into a separate test workspace:
 
-The Python module provides an interface for generating lattice states and managing research knowledge embeddings.
+~~~bash
+python evals/seed_smoke_corpus.py --db research-eval.sqlite3
+cre-research --db research-eval.sqlite3 evaluate \
+  --dataset evals/research_smoke.json --top-k 3
+~~~
 
-### Core Functions
+Retrieval metrics include precision@k, recall@k, mean reciprocal rank, and hit rate. Citation and synthesis metrics can be run against stored record IDs:
 
-```python
-from visualize import DOCUMENTS, build_lattice, save_lattice_state
+~~~bash
+cre-research --db research-eval.sqlite3 evaluate \
+  --dataset evals/research_smoke.json --claim-id CLAIM_ID
 
-# Build the sample research lattice using the configured embedding backend
-lattice = build_lattice(DOCUMENTS)
+cre-research --db research-eval.sqlite3 evaluate \
+  --dataset evals/research_smoke.json \
+  --synthesis-id SYNTHESIS_ID \
+  --synthesis-case-id photovoltaic-synthesis
+~~~
 
-# Export the state consumed by visualizer.html
-save_lattice_state(lattice, "lattice_state.json")
-```
+See evals/README.md for metric definitions and interpretation. The smoke dataset is synthetic and not human-reviewed. Source-support rate is a proxy derived from stored verifier verdicts, not an independent judgment of answer truth or faithfulness.
 
-### Module Architecture
+## Workspace backup and integrity
 
-- **`ingestion.py`** - Source document normalization and stable passage extraction
-- **`bibliography.py`** - Conservative bibliographic field and reference extraction
-- **`source_store.py`** - SQLite persistence for sources, passages, extraction runs, claims, evidence, and methods
-- **`research_records.py`** - Typed, provenance-aware claim/evidence/method records
-- **`claim_extraction.py`** - Source-passage-grounded claim, evidence, and method extraction
-- **`citations.py` / `citation_verification.py`** - Stored-source citations and passage-support verification
-- **`retrieval.py`** - Provenance-aware semantic evidence index and retrieval
-- **`synthesis.py`** - Evidence-linked research synthesis and structured findings
-- **`assistant.py` / `research_cli.py`** - End-to-end workflow API and local CLI
-- **`evaluation.py`** - Retrieval, citation-integrity, and synthesis-traceability metrics
-- **`core_storage.py`** - Lattice data structures and persistence
-- **`embedding.py`** - Concept embedding and similarity calculations
-- **`interface.py`** - Radial semantic-query scoring over lattice nodes
-- **`ingestion_security.py`** - Structural validation of citation digest lists (not source authentication)
-- **`utils.py`** - Helper functions for geometry and math operations
+The SQLite workspace contains original source bytes and research records. Treat it as sensitive research data and protect both the database and backups.
 
-## 🧪 Testing
+~~~bash
+# Create a consistent SQLite backup, including committed WAL content
+cre-research --db research.sqlite3 backup --output backups/research.sqlite3
 
-Run the Playwright test suite:
+# Check SQLite page integrity and foreign-key consistency
+cre-research --db research.sqlite3 check
+~~~
 
-```bash
-pip install -e ".[dev]"
+The backup destination must differ from the live database path. Store backups separately and periodically test restoration. WAL mode and a busy timeout improve local concurrency; they do not replace backup monitoring or deployment recovery planning.
+
+## 3D visualizer
+
+Generate an export using a configured semantic embedding backend, then serve the repository directory over HTTP:
+
+~~~bash
+python visualize.py --output lattice_state.json
+python -m http.server 8000
+~~~
+
+Open http://localhost:8000/visualizer.html. The browser needs internet access to load Three.js from jsDelivr; use an HTTP server rather than opening the page with file://.
+
+New lattice exports include schema_version 2 and embedding_provenance with the backend, model, and semantic flag. The visualizer distinguishes semantic, explicitly non-semantic, and unknown/legacy provenance. Provenance is exporter-supplied metadata, not independent validation of embedding quality. Older exports without provenance metadata are labelled unknown.
+
+For a deliberately non-semantic toy visualization only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). This emits a warning. Do not use random fallback for research, comparisons, evidence retrieval, or research conclusions.
+
+## Python API
+
+The high-level API is cre.ResearchAssistant:
+
+~~~python
+from cre import ResearchAssistant
+
+assistant = ResearchAssistant("research.sqlite3")
+ingestion = assistant.ingest_sources(["papers/study.pdf"])
+document_id = ingestion["documents"][0]["document_id"]
+
+extraction = assistant.extract_document(document_id, model="llama3.1")
+verification = assistant.verify_document(document_id, model="llama3.1")
+index_summary = assistant.build_index()
+answer = assistant.ask("What does this source report?", model="llama3.1")
+~~~
+
+The constructor accepts optional injected embedder and model clients for testing or custom integrations. The default claim extraction, citation verifier, and synthesis clients use Ollama.
+
+## Module architecture
+
+- ingestion.py — source normalization, URL fetching, and stable passage extraction
+- bibliography.py — bibliographic field and reference-entry extraction
+- source_store.py — SQLite persistence, migrations, backup, and integrity checks
+- research_records.py — typed claim, evidence, method, and relationship records
+- claim_extraction.py — source-passage-grounded model extraction
+- citations.py / citation_verification.py — stored-source citations and support verification
+- retrieval.py — provenance-aware semantic evidence indexing and retrieval
+- synthesis.py — evidence-linked answers and structured findings
+- assistant.py / research_cli.py — end-to-end workflow API and CLI
+- evaluation.py — retrieval, citation-integrity, and synthesis-traceability metrics
+- core_storage.py / embedding.py / interface.py — concept lattice, embeddings, and query scoring
+- visualize.py / visualizer.html — sample lattice generation and interactive 3D view
+
+## Tests
+
+~~~bash
+python -m pip install -e ".[dev]"
 python -m playwright install chromium
-
 python -m pytest -q
 python test_visualizer.py
-```
+~~~
 
-Tests verify:
-- Three.js and canvas initialization
-- Node and edge counts from lattice_state.json
-- Controls and edge visibility toggling
-- Clicking a rendered node opens its inspector; Escape clears the selection
-- A node-origin ripple reaches connected nodes and edges in graph-hop order; background clicks create local ripples
+The automated suite covers ingestion and passage locations, extraction/citation/retrieval/synthesis behaviour, evaluation metrics, SQLite migrations and reliability, and browser-level visualizer interactions. Passing tests demonstrate covered software properties; they do not constitute a benchmark of research correctness.
 
-## 📁 Project Structure
+## Current limitations and responsible use
 
-```
-crystalline-research-engine/
-├── src/cre/                 # Python modules
-│   ├── __init__.py
-│   ├── ingestion.py         # Source and passage extraction
-│   ├── bibliography.py      # Bibliographic metadata and reference extraction
-│   ├── source_store.py      # Source, claim, evidence, citation, and synthesis persistence
-│   ├── research_records.py  # Typed claim/evidence/method records
-│   ├── claim_extraction.py  # Source-grounded extraction
-│   ├── citations.py         # Citation generation and integrity
-│   ├── citation_verification.py
-│   ├── retrieval.py         # Semantic evidence retrieval
-│   ├── synthesis.py         # Evidence-grounded synthesis
-│   ├── assistant.py         # End-to-end research workflow
-│   ├── research_cli.py      # cre-research CLI
-│   ├── evaluation.py        # Retrieval/citation/synthesis evaluation
-│   ├── core_storage.py      # Lattice data models
-│   ├── embedding.py         # Concept embeddings
-│   ├── interface.py         # HTML integration
-│   ├── ingestion_security.py
-│   └── utils.py
-├── visualizer.html          # Three.js 3D visualizer
-├── visualize.py             # Lattice builder and JSON exporter
-├── demo.py                  # Quick demo script
-├── test_visualizer.py       # Playwright tests
-├── README.md                # This file
-├── requirements.txt         # Python dependencies
-└── pyproject.toml           # Project configuration
-```
+CRE is not yet a production-ready research assistant:
+- Model-extracted claims, bibliographic metadata, and citation-support verdicts can be wrong and require human review.
+- A citation pointing to an existing passage does not prove that the passage establishes the claim.
+- The current evaluation corpus is synthetic; an independently annotated expert-reviewed benchmark and answer-faithfulness assessment remain outstanding.
+- The system has no production authentication/authorization, multi-user isolation, deployment observability, managed secret handling, or demonstrated high-load operation.
+- Host/container egress policy, monitored backup/restore drills, and deployment-specific security review remain necessary.
+- The visualizer's semantic similarity links are exploratory, not verified evidence links.
 
-## 🎨 Visual Components
+Use CRE to explore and organize research, not as an autonomous authority for scientific, clinical, legal, policy, or other high-impact conclusions. Inspect original sources and verify important claims independently.
 
-- **Knowledge field** - Research nodes are placed using the 3D coordinates exported by the Python engine.
-- **Domain rail** - Topic metadata drives the domain filters and color coding.
-- **Inspector** - Selecting a node reveals its ID, topic, embedding dimensionality, and degree.
-- **Connections** - Only relationships present in `lattice_state.json` are drawn.
-- **Ripples** - Clicking a node sends a pulse along the lattice's actual edges, lighting connected nodes and links one hop at a time. Clicking empty space creates a local ring without graph propagation.
+## License and contributions
 
-The visualizer is an exploratory rendering of the exported state; it does not infer or invent citations, evidence, or relationships.
-
-## 🔧 Development
-
-### Testing
-```bash
-pytest tests/              # Run pytest test suite
-python test_visualizer.py  # Run Playwright browser tests
-```
-
-### Building
-```bash
-pip install build
-python -m build           # Create distributable package
-```
-
-## 📝 License
-
-This project is provided as-is for research and educational purposes.
-
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome! Feel free to check out [our Discord](#) if you want to chat about this project.
-
-## 📧 Support
-
-For support or inquiries, please email your preferred channel.
-
----
-
-**Built with ❤️ using Three.js, Playwright, and Python 3**
+The project is provided as-is for research and educational purposes. Contributions, issues, and feature requests are welcome through the GitHub repository: https://github.com/Tubifix77/crystalline-research-engine
