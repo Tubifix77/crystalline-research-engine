@@ -124,6 +124,7 @@ class ResearchAssistant:
             run["model"],
             client=self.claim_client,
             model_version=run["model_version"],
+            temperature=configuration.get("temperature", 0.0),
             max_passage_chars=configuration.get("max_passage_chars", 12000),
             request_timeout=request_timeout,
             progress_callback=progress_callback,
