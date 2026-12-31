@@ -60,6 +60,11 @@ def main():
         expect(page.locator("#node-count")).to_have_text(str(expected_nodes))
         expect(page.locator("#edge-count")).to_have_text(str(expected_edges))
         expect(page.locator("#topic-count")).to_have_text(str(expected_topics))
+        # The checked-in sample predates provenance metadata, so never imply it is semantic.
+        expect(page.locator("#provenance")).to_have_text(
+            "Embedding provenance unknown · legacy or unlabelled export"
+        )
+        expect(page.locator("#provenance")).to_have_class("unknown")
         expect(page.locator("#loading")).to_have_class("done")
         assert page.locator("#loading").evaluate(
             "(el) => getComputedStyle(el).pointerEvents === 'none'"
