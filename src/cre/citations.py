@@ -57,7 +57,10 @@ def _format_reference(
 ) -> Tuple[str, str, List[str]]:
     title = str(bibliographic.get("title") or fallback_title or "Untitled source").strip()
     authors_value = bibliographic.get("authors") or []
-    authors = [str(value) for value in authors_value] if isinstance(authors_value, list) else []
+    authors = [
+        str(value).strip() for value in authors_value
+        if str(value).strip()
+    ] if isinstance(authors_value, list) else []
     author_text = _format_authors(authors)
     year = _year(bibliographic)
     venue = str(bibliographic.get("venue") or "").strip()
@@ -152,7 +155,7 @@ class CitationRecord:
 class CitationGenerationSummary:
     claim_id: str
     citations_created: int
-    citations_verified_at_source_level: int
+    citations_integrity_passed: int
     citations_with_integrity_errors: int
     warnings: Tuple[str, ...]
     citation_ids: Tuple[str, ...]
@@ -276,7 +279,7 @@ def generate_citations_for_claim(store, claim_id: str, *, style: str = "apa7") -
             )
             store.save_citation(citation)
             citation_ids.append(citation.citation_id)
-            if integrity_status == "verified_source":
+            if integrity_status == "stored_source_match":
                 verified += 1
             else:
                 integrity_errors += 1
