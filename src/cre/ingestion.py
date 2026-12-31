@@ -20,7 +20,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
-EXTRACTOR_VERSION = "2"
+EXTRACTOR_VERSION = "3"
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".html", ".htm", ".pdf"}
 
 
@@ -112,7 +112,7 @@ class _HTMLTextExtractor(HTMLParser):
 def _decode_text(raw: bytes) -> str:
     """Decode text with explicit, recorded replacement rather than silent loss."""
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16")
+        return raw.decode("utf-16", errors="replace")
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -217,13 +217,59 @@ def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
     return "".join(chunks), tuple(spans)
 
 
+def _ocr_pdf_page(raw: bytes, page_index: int, language: str) -> str:
+    """Render one PDF page and OCR it using optional PDFium/Tesseract dependencies."""
+    try:
+        import pypdfium2 as pdfium
+        import pytesseract
+    except ImportError as error:
+        raise IngestionError(
+            'OCR requires the optional extra: pip install ".[ocr]" and a system Tesseract installation'
+        ) from error
+
+    pdf = None
+    page = None
+    bitmap = None
+    image = None
+    try:
+        pdf = pdfium.PdfDocument(raw)
+        page = pdf[page_index]
+        bitmap = page.render(scale=2)
+        image = bitmap.to_pil()
+        return pytesseract.image_to_string(image, lang=language)
+    except Exception as error:
+        if type(error).__name__ == "TesseractNotFoundError":
+            raise IngestionError(
+                "Tesseract OCR executable was not found; install Tesseract and ensure it is on PATH"
+            ) from error
+        raise IngestionError("OCR failed on PDF page %d: %s" % (page_index + 1, error)) from error
+    finally:
+        for resource in (image, bitmap, page, pdf):
+            close = getattr(resource, "close", None)
+            if close:
+                close()
+
+
 def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
-                 metadata: Optional[Dict[str, object]] = None) -> SourceDocument:
+                 metadata: Optional[Dict[str, object]] = None, *,
+                 ocr: bool = False, ocr_language: str = "eng",
+                 max_bytes: int = 20 * 1024 * 1024,
+                 max_pages: int = 1000) -> SourceDocument:
     """Ingest supported local document bytes without embedding or summarizing them."""
     if not isinstance(raw, bytes) or not raw:
         raise IngestionError("source must contain non-empty bytes")
     if not isinstance(source_uri, str) or not source_uri.strip():
         raise IngestionError("source_uri must be a non-empty string")
+    if not isinstance(ocr, bool):
+        raise IngestionError("ocr must be a boolean")
+    if not isinstance(ocr_language, str) or not ocr_language.strip():
+        raise IngestionError("ocr_language must be a non-empty string")
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise IngestionError("max_bytes must be a positive integer")
+    if type(max_pages) is not int or max_pages <= 0:
+        raise IngestionError("max_pages must be a positive integer")
+    if len(raw) > max_bytes:
+        raise IngestionError("source exceeds the configured size limit")
 
     name = filename or Path(source_uri).name or "untitled"
     suffix = Path(name).suffix.lower()
@@ -248,13 +294,37 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
             reader = PdfReader(io.BytesIO(raw), strict=False)
             if getattr(reader, "is_encrypted", False):
                 raise IngestionError("encrypted PDFs are not supported")
+            page_count = len(reader.pages)
+            if page_count > max_pages:
+                raise IngestionError("PDF exceeds the configured page limit")
             pages = []
+            page_diagnostics = []
+            ocr_attempted = False
+            ocr_used = False
             for index, page in enumerate(reader.pages):
                 text = page.extract_text() or ""
-                if not text.strip():
-                    warnings.append("Page %d contains no extractable text; OCR is not performed." % (index + 1))
+                if text.strip():
+                    page_status = "native_text"
+                elif ocr:
+                    ocr_attempted = True
+                    text = _ocr_pdf_page(raw, index, ocr_language) or ""
+                    if text.strip():
+                        ocr_used = True
+                        page_status = "ocr_text"
+                    else:
+                        page_status = "no_text_after_ocr"
+                        warnings.append("Page %d contains no extractable text; OCR returned no text." % (index + 1))
+                else:
+                    page_status = "no_text_ocr_disabled"
+                    warnings.append("Page %d contains no extractable text; OCR is disabled." % (index + 1))
+                page_diagnostics.append({
+                    "page_number": index + 1,
+                    "status": page_status,
+                    "character_count": len(text.strip()),
+                })
                 pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
-            doc_metadata["page_count"] = len(reader.pages)
+            doc_metadata["page_count"] = page_count
+            doc_metadata["page_extraction"] = page_diagnostics
             pdf_metadata = reader.metadata
             if pdf_metadata:
                 for key in ("title", "author", "subject", "keywords", "creator", "producer"):
@@ -265,7 +335,14 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                     title = pdf_info["title"]
                 if pdf_info:
                     doc_metadata["pdf_info"] = dict(pdf_info)
-            method = "pypdf"
+            method = ("pypdf+pytesseract[%s]" % ocr_language) if ocr_attempted else "pypdf"
+            if ocr_attempted:
+                doc_metadata["ocr"] = {
+                    "engine": "tesseract",
+                    "language": ocr_language,
+                    "render_scale": 2,
+                    "text_recovered": ocr_used,
+                }
         except IngestionError:
             raise
         except ImportError as error:
@@ -286,7 +363,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
     else:
         text = _decode_text(raw)
         if "\ufffd" in text:
-            warnings.append("Some bytes were not valid UTF-8 and were replaced during decoding.")
+            warnings.append("Some bytes were not valid in the source text encoding and were replaced during decoding.")
         pages = [(None, text)]
         method = "utf-8"
         media_type = "text/markdown" if suffix in {".md", ".markdown"} else "text/plain"
@@ -328,16 +405,27 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
     )
 
 
-def ingest_file(path: str, metadata: Optional[Dict[str, object]] = None) -> SourceDocument:
+def ingest_file(path: str, metadata: Optional[Dict[str, object]] = None, *,
+                ocr: bool = False, ocr_language: str = "eng",
+                max_bytes: int = 20 * 1024 * 1024,
+                max_pages: int = 1000) -> SourceDocument:
     """Ingest a local supported file and retain its file URI as source identity."""
     file_path = Path(path).expanduser().resolve()
     if not file_path.is_file():
         raise IngestionError("source file does not exist: %s" % file_path)
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise IngestionError("max_bytes must be a positive integer")
+    if file_path.stat().st_size > max_bytes:
+        raise IngestionError("source exceeds the configured size limit")
     return ingest_bytes(
         file_path.read_bytes(),
         source_uri=file_path.as_uri(),
         filename=file_path.name,
         metadata=metadata,
+        ocr=ocr,
+        ocr_language=ocr_language,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
     )
 
 
@@ -401,6 +489,9 @@ def ingest_url(
     *,
     timeout: float = 15.0,
     max_bytes: int = 20 * 1024 * 1024,
+    max_pages: int = 1000,
+    ocr: bool = False,
+    ocr_language: str = "eng",
 ) -> SourceDocument:
     """Fetch and ingest a public HTTP(S) PDF, HTML, Markdown, or text URL.
 
@@ -412,6 +503,8 @@ def ingest_url(
         raise IngestionError("timeout must be positive")
     if type(max_bytes) is not int or max_bytes <= 0:
         raise IngestionError("max_bytes must be a positive integer")
+    if type(max_pages) is not int or max_pages <= 0:
+        raise IngestionError("max_pages must be a positive integer")
 
     parsed = urlsplit(url)
     source_uri = urlunsplit((
@@ -491,6 +584,10 @@ def ingest_url(
         source_uri=source_uri,
         filename=filename,
         metadata=source_metadata,
+        ocr=ocr,
+        ocr_language=ocr_language,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
     )
 
 
@@ -526,6 +623,9 @@ def ingest_many(
     *,
     timeout: float = 15.0,
     max_bytes: int = 20 * 1024 * 1024,
+    max_pages: int = 1000,
+    ocr: bool = False,
+    ocr_language: str = "eng",
 ) -> IngestionBatchResult:
     """Ingest a mix of local paths and HTTP(S) URLs without aborting on one failure.
 
@@ -548,11 +648,15 @@ def ingest_many(
         try:
             if source.lower().startswith(("http://", "https://")):
                 document = ingest_url(
-                    source, metadata=metadata, timeout=timeout, max_bytes=max_bytes
+                    source, metadata=metadata, timeout=timeout, max_bytes=max_bytes,
+                    max_pages=max_pages, ocr=ocr, ocr_language=ocr_language,
                 )
             else:
-                document = ingest_file(source, metadata=metadata)
-        except (IngestionError, OSError) as error:
+                document = ingest_file(
+                    source, metadata=metadata, ocr=ocr, ocr_language=ocr_language,
+                    max_bytes=max_bytes, max_pages=max_pages
+                )
+        except (IngestionError, OSError, UnicodeError) as error:
             failures.append(IngestionFailure(
                 source=source,
                 error_type=type(error).__name__,

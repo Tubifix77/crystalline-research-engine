@@ -29,6 +29,7 @@ dev = [
 ]
 ollama = ["ollama>=0.4.0"]
 sentence-transformers = ["sentence-transformers>=2.2.0"]
+ocr = ["pypdfium2>=4.30.0", "pytesseract>=0.3.10"]
 
 [project.urls]
 Homepage = "https://github.com/Tubifix77/crystalline-research-engine"

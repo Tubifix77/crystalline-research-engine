@@ -108,6 +108,10 @@ def test_pdf_extraction_records_page_numbers_and_unextractable_pages():
     assert document.extraction_method == "pypdf"
     assert document.extraction_status == "partial"
     assert any("Page 1" in warning for warning in document.warnings)
+    assert any("OCR is disabled" in warning for warning in document.warnings)
+    assert document.metadata["page_extraction"] == [{
+        "page_number": 1, "status": "no_text_ocr_disabled", "character_count": 0
+    }]
 
 
 def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch):
@@ -116,7 +120,7 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     store = SQLiteSourceStore(str(tmp_path / "versions.sqlite3"))
     first_extraction = store.save(first, raw)
 
-    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "3")
+    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "4")
     second = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
     second_extraction = store.save(second, raw)
 
@@ -393,7 +397,212 @@ def test_pdf_sections_abstract_and_references_keep_page_and_passage_links(monkey
 
     assert [span.text for span in abstract_spans] == ["This is the abstract."]
     assert all(span.page_number == 1 for span in reference_spans)
+    assert document.metadata["page_extraction"][0]["status"] == "native_text"
     assert len(references) == 2
     assert all(reference["page_number"] == 1 for reference in references)
     assert all(reference["span_id"] in {span.span_id for span in reference_spans}
                for reference in references)
+
+
+
+def test_pdf_ocr_recovers_text_from_scanned_page(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    calls = []
+
+    def fake_ocr(raw, page_index, language):
+        calls.append((page_index, language))
+        return "Recognized scanned text."
+
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", fake_ocr)
+    document = ingest_bytes(
+        buffer.getvalue(), "file:///scanned.pdf", filename="scanned.pdf",
+        ocr=True, ocr_language="deu",
+    )
+
+    assert "Recognized scanned text." in document.extracted_text
+    assert document.extraction_method == "pypdf+pytesseract[deu]"
+    assert document.metadata["ocr"]["language"] == "deu"
+    assert document.metadata["page_extraction"][0]["status"] == "ocr_text"
+    assert document.metadata["page_extraction"][0]["character_count"] == len("Recognized scanned text.")
+    assert document.extraction_status == "complete"
+    assert calls == [(0, "deu")]
+    assert document.spans[0].page_number == 1
+
+
+def test_pdf_ocr_dependency_or_runtime_failure_is_explicit(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+
+    def unavailable(*args):
+        raise IngestionError('OCR requires the optional extra: pip install ".[ocr]"')
+
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", unavailable)
+    with pytest.raises(IngestionError, match="optional extra"):
+        ingest_bytes(
+            buffer.getvalue(), "file:///scanned.pdf", filename="scanned.pdf", ocr=True
+        )
+
+
+def test_url_ingestion_passes_ocr_option_to_pdf_extraction(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    response = FakeResponse(
+        buffer.getvalue(), content_type="application/pdf",
+        final_url="https://example.org/scanned.pdf",
+    )
+    opener = FakeOpener(response)
+    calls = []
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page",
+                        lambda raw, page_index, language: calls.append(language) or "OCR from URL")
+
+    document = ingest_url("https://example.org/scanned.pdf", ocr=True, ocr_language="eng")
+
+    assert "OCR from URL" in document.extracted_text
+    assert calls == ["eng"]
+
+
+def test_local_source_size_and_pdf_page_limits_are_enforced(tmp_path):
+    source = tmp_path / "large.txt"
+    source.write_bytes(b"0123456789")
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_file(str(source), max_bytes=5)
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_bytes(b"0123456789", "file:///large.txt",
+                     filename="large.txt", max_bytes=5)
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    with pytest.raises(IngestionError, match="page limit"):
+        ingest_bytes(buffer.getvalue(), "file:///many-pages.pdf",
+                     filename="many-pages.pdf", max_pages=1)
+
+
+def test_ingest_many_applies_local_size_limits(tmp_path):
+    source = tmp_path / "too-large.txt"
+    source.write_bytes(b"0123456789")
+    result = ingest_many([str(source)], max_bytes=5)
+
+    assert result.succeeded == 0
+    assert result.failed == 1
+    assert "size limit" in result.failures[0].message
+
+
+def test_ocr_language_changes_create_distinct_extraction_records(tmp_path, monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", lambda *args: "Same OCR text.")
+    raw = buffer.getvalue()
+
+    english = ingest_bytes(raw, "file:///scan.pdf", filename="scan.pdf", ocr=True, ocr_language="eng")
+    german = ingest_bytes(raw, "file:///scan.pdf", filename="scan.pdf", ocr=True, ocr_language="deu")
+    store = SQLiteSourceStore(str(tmp_path / "ocr.sqlite3"))
+    english_id = store.save(english)
+    german_id = store.save(german)
+
+    assert english.document_id == german.document_id
+    assert english_id != german_id
+    assert len(store.list_extractions(english.document_id)) == 2
+
+
+def test_malformed_utf16_is_retained_with_a_warning():
+    document = ingest_bytes(
+        b"\xff\xfeA\x00\x00", "file:///malformed.txt", filename="malformed.txt"
+    )
+
+    assert "A" in document.extracted_text
+    assert "\ufffd" in document.extracted_text
+    assert document.extraction_status == "partial"
+    assert any("replaced" in warning for warning in document.warnings)
+
+
+def test_malformed_pdf_is_reported_and_batch_continues(tmp_path):
+    malformed = tmp_path / "malformed.pdf"
+    good = tmp_path / "good.txt"
+    malformed.write_bytes(b"this is not a PDF")
+    good.write_text("A valid source.", encoding="utf-8")
+
+    result = ingest_many([str(malformed), str(good)])
+
+    assert result.succeeded == 1
+    assert result.failed == 1
+    assert result.documents[0].title == "good"
+    assert "could not extract PDF" in result.failures[0].message
+
+
+def test_pdf_ocr_adapter_uses_pdfium_and_tesseract(monkeypatch):
+    import sys
+    import types
+
+    closed = []
+
+    class FakeImage:
+        def close(self):
+            closed.append("image")
+
+    class FakeBitmap:
+        def to_pil(self):
+            return FakeImage()
+
+        def close(self):
+            closed.append("bitmap")
+
+    class FakePage:
+        def render(self, scale):
+            assert scale == 2
+            return FakeBitmap()
+
+        def close(self):
+            closed.append("page")
+
+    class FakePdf:
+        def __init__(self, raw):
+            assert raw == b"pdf bytes"
+
+        def __getitem__(self, index):
+            assert index == 0
+            return FakePage()
+
+        def close(self):
+            closed.append("pdf")
+
+    pdfium = types.ModuleType("pypdfium2")
+    pdfium.PdfDocument = FakePdf
+    tesseract = types.ModuleType("pytesseract")
+    tesseract.image_to_string = lambda image, lang: "Recognized by Tesseract: " + lang
+    monkeypatch.setitem(sys.modules, "pypdfium2", pdfium)
+    monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
+
+    assert ingestion._ocr_pdf_page(b"pdf bytes", 0, "eng") == "Recognized by Tesseract: eng"
+    assert closed == ["image", "bitmap", "page", "pdf"]
+
+
+def test_ocr_attempt_with_no_text_is_preserved_in_provenance(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", lambda *args: "")
+
+    document = ingest_bytes(
+        buffer.getvalue(), "file:///unreadable-scan.pdf",
+        filename="unreadable-scan.pdf", ocr=True,
+    )
+
+    assert document.extraction_method == "pypdf+pytesseract[eng]"
+    assert document.metadata["ocr"]["text_recovered"] is False
+    assert document.metadata["page_extraction"][0]["status"] == "no_text_after_ocr"
+    assert document.extraction_status == "partial"
