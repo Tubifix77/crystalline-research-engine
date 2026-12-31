@@ -109,6 +109,9 @@ def test_pdf_extraction_records_page_numbers_and_unextractable_pages():
     assert document.extraction_status == "partial"
     assert any("Page 1" in warning for warning in document.warnings)
     assert any("OCR is disabled" in warning for warning in document.warnings)
+    assert document.metadata["page_extraction"] == [{
+        "page_number": 1, "status": "no_text_ocr_disabled", "character_count": 0
+    }]
 
 
 def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch):
@@ -394,6 +397,7 @@ def test_pdf_sections_abstract_and_references_keep_page_and_passage_links(monkey
 
     assert [span.text for span in abstract_spans] == ["This is the abstract."]
     assert all(span.page_number == 1 for span in reference_spans)
+    assert document.metadata["page_extraction"][0]["status"] == "native_text"
     assert len(references) == 2
     assert all(reference["page_number"] == 1 for reference in references)
     assert all(reference["span_id"] in {span.span_id for span in reference_spans}
@@ -421,6 +425,8 @@ def test_pdf_ocr_recovers_text_from_scanned_page(monkeypatch):
     assert "Recognized scanned text." in document.extracted_text
     assert document.extraction_method == "pypdf+pytesseract[deu]"
     assert document.metadata["ocr"]["language"] == "deu"
+    assert document.metadata["page_extraction"][0]["status"] == "ocr_text"
+    assert document.metadata["page_extraction"][0]["character_count"] == len("Recognized scanned text.")
     assert document.extraction_status == "complete"
     assert calls == [(0, "deu")]
     assert document.spans[0].page_number == 1
