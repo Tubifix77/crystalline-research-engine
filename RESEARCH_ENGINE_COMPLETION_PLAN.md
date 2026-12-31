@@ -6,7 +6,7 @@
 - [ ] Ingest papers and other research sources (PDFs, URLs, and documents).
   - [x] Local PDF, HTML, Markdown, and plain-text ingestion API.
   - [x] Safe HTTP/HTTPS URL ingestion with redirect, timeout, and response-size controls.
-  - [ ] Batch ingestion and repeatable source discovery/import.
+  - [x] Batch ingestion and repeatable source discovery/import; mixed local/URL batches report per-source failures without aborting.
 - [ ] Extract usable text, metadata, sections, references, and stable source locations (page/section/paragraph).
   - [x] Stable content-hash document IDs and stable passage IDs.
   - [x] Exact extracted-text offsets, PDF page numbers, and Markdown heading paths.
