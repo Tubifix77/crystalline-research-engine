@@ -177,3 +177,36 @@ def test_export_rejects_unknown_document_filter(tmp_path):
         export_lattice(
             store.database_path, str(tmp_path / "out.json"), document_ids=["missing"]
         )
+
+
+def test_cli_export_lattice_uses_existing_database_without_initializing_it(tmp_path, capsys):
+    from cre.research_cli import main
+
+    store, _, _, _ = _research_store(tmp_path)
+    output = tmp_path / "cli-lattice.json"
+    code = main([
+        "--db", store.database_path,
+        "export-lattice",
+        "--output", str(output),
+    ])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert json.loads(captured.out)["schema_version"] == 1
+    assert json.loads(output.read_text(encoding="utf-8"))["graph_type"] == "research_evidence"
+
+
+def test_cli_export_lattice_does_not_create_a_missing_database(tmp_path, capsys):
+    from cre.research_cli import main
+
+    database = tmp_path / "missing.sqlite3"
+    code = main([
+        "--db", str(database),
+        "export-lattice",
+        "--output", str(tmp_path / "missing-export.json"),
+    ])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "does not exist" in captured.err
+    assert not database.exists()
