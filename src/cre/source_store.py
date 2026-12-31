@@ -673,6 +673,16 @@ class SQLiteSourceStore:
                     integrity_status, verification_status, quote_text, locator_json,
                     generated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(citation_id) DO UPDATE SET
+                    reference_entry = excluded.reference_entry,
+                    in_text_citation = excluded.in_text_citation,
+                    source_uri = excluded.source_uri,
+                    content_sha256 = excluded.content_sha256,
+                    integrity_status = excluded.integrity_status,
+                    verification_status = 'unverified',
+                    quote_text = excluded.quote_text,
+                    locator_json = excluded.locator_json,
+                    generated_at = excluded.generated_at
             """, (
                 citation.citation_id, citation.claim_id, citation.evidence_id,
                 citation.source_location_id, citation.style, citation.reference_entry,
