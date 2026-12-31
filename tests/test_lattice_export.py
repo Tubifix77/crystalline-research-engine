@@ -257,3 +257,61 @@ def test_export_rejects_output_path_that_would_overwrite_database(tmp_path):
     store, _, _, _ = _research_store(tmp_path)
     with pytest.raises(ValueError, match="must not overwrite"):
         export_lattice(store.database_path, store.database_path)
+
+
+
+def test_integrity_failed_citation_never_creates_a_signed_support_edge(tmp_path):
+    import sqlite3
+
+    store, _, support_claim, _ = _research_store(tmp_path)
+    with sqlite3.connect(store.database_path) as db:
+        db.execute(
+            "UPDATE citations SET integrity_status = 'source_hash_mismatch' WHERE claim_id = ?",
+            (support_claim.claim_id,),
+        )
+    output = tmp_path / "integrity-failed.json"
+    export_lattice(store.database_path, str(output))
+    graph = json.loads(output.read_text(encoding="utf-8"))
+    support_edge = next(
+        edge for edge in graph["edges"]
+        if edge["type"] == "supports" and edge["source"] == "claim:" + support_claim.claim_id
+    )
+    assert support_edge["assessment_state"] == "source_integrity_incomplete"
+    assert support_edge["polarity"] == "neutral"
+
+
+def test_export_rejects_unsupported_database_schema(tmp_path):
+    import sqlite3
+
+    store = SQLiteSourceStore(str(tmp_path / "unsupported-schema.sqlite3"))
+    with sqlite3.connect(store.database_path) as db:
+        db.execute("UPDATE schema_info SET version = 999")
+    with pytest.raises(ValueError, match="unsupported research database schema version"):
+        export_lattice(store.database_path, str(tmp_path / "out.json"))
+
+
+def test_export_rejects_malformed_stored_json(tmp_path):
+    import sqlite3
+
+    store, _, support_claim, _ = _research_store(tmp_path)
+    with sqlite3.connect(store.database_path) as db:
+        db.execute(
+            "UPDATE claims SET attributes_json = '{broken' WHERE claim_id = ?",
+            (support_claim.claim_id,),
+        )
+    with pytest.raises(ValueError, match="invalid JSON stored in claims.attributes_json"):
+        export_lattice(store.database_path, str(tmp_path / "out.json"))
+
+
+def test_export_supports_an_empty_research_database(tmp_path):
+    store = SQLiteSourceStore(str(tmp_path / "empty.sqlite3"))
+    output = tmp_path / "empty.json"
+
+    summary = export_lattice(store.database_path, str(output))
+    graph = json.loads(output.read_text(encoding="utf-8"))
+
+    assert summary["document_count"] == 0
+    assert summary["node_count"] == 0
+    assert summary["edge_count"] == 0
+    assert graph["nodes"] == []
+    assert graph["edges"] == []
