@@ -288,3 +288,76 @@ def test_batch_ingestion_continues_after_bad_sources_and_reports_failures(tmp_pa
 def test_batch_ingestion_rejects_a_single_string_argument():
     with pytest.raises(TypeError, match="iterable"):
         ingest_many("papers/one.pdf")
+
+
+
+def test_html_bibliographic_metadata_and_heading_paths_are_extracted():
+    raw = b"""<html><head>
+    <title>Browser title</title>
+    <meta name="citation_title" content="A Research Study">
+    <meta name="citation_author" content="Ada Lovelace">
+    <meta name="citation_author" content="Grace Hopper">
+    <meta name="citation_doi" content="https://doi.org/10.1234/abc.2024.01">
+    <meta name="citation_journal_title" content="Journal of Tests">
+    <meta name="citation_publication_date" content="2024-01-02">
+    <meta name="citation_abstract" content="A concise abstract.">
+    <meta name="citation_keywords" content="AI, evidence; methods">
+    <meta name="citation_reference" content="Smith, A. (2020). Prior work.">
+    </head><body><h1>Abstract</h1><p>Abstract body.</p>
+    <h1>Introduction</h1><p>Context.</p>
+    <h1>References</h1><p>[1] Doe, J. (2023). Source.</p></body></html>"""
+    document = ingest_bytes(raw, "file:///study.html", filename="study.html")
+    bib = document.metadata["bibliographic"]
+
+    assert document.title == "A Research Study"
+    assert bib["authors"] == ["Ada Lovelace", "Grace Hopper"]
+    assert bib["doi"] == "10.1234/abc.2024.01"
+    assert bib["venue"] == "Journal of Tests"
+    assert bib["publication_date"] == "2024-01-02"
+    assert bib["abstract"] == "A concise abstract."
+    assert bib["keywords"] == ["AI", "evidence", "methods"]
+    assert len(bib["references"]) == 2
+    assert any(span.section_path == ("References",) for span in document.spans)
+
+
+def test_reference_entries_retain_exact_passage_locations():
+    raw = b"""# A Study
+
+## Abstract
+
+An abstract.
+
+## References
+
+[1] Doe, J. (2023). First source.
+
+[2] Roe, R. (2022). Second source.
+"""
+    document = ingest_bytes(raw, "file:///study.md", filename="study.md")
+    references = document.metadata["bibliographic"]["references"]
+
+    assert len(references) == 2
+    for reference in references:
+        assert document.extracted_text[
+            reference["char_start"]:reference["char_end"]
+        ] == reference["text"]
+        assert any(span.span_id == reference["span_id"] for span in document.spans)
+        assert reference["source"] == "document_reference_section"
+
+
+def test_pdf_metadata_populates_bibliographic_fields():
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_metadata({
+        "/Title": "A PDF Research Study",
+        "/Author": "Ada Lovelace; Grace Hopper",
+        "/Keywords": "AI, science",
+    })
+    buffer = BytesIO()
+    writer.write(buffer)
+    document = ingest_bytes(buffer.getvalue(), "file:///study.pdf", filename="study.pdf")
+    bib = document.metadata["bibliographic"]
+
+    assert document.title == "A PDF Research Study"
+    assert bib["authors"] == ["Ada Lovelace", "Grace Hopper"]
+    assert bib["keywords"] == ["AI", "science"]
