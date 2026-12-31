@@ -224,7 +224,7 @@ def project_local_position_to_viewport(position, width, height):
     return screen_x, screen_y
 
 
-def test_research_evidence_mode_renders_signed_relationships_and_inspection():
+def research_evidence_mode_browser_check():
     page_errors = []
     console_errors = []
     research_state = {
@@ -388,4 +388,4 @@ def test_research_evidence_mode_renders_signed_relationships_and_inspection():
 
 if __name__ == "__main__":
     main()
-    test_research_evidence_mode_renders_signed_relationships_and_inspection()
+    research_evidence_mode_browser_check()
