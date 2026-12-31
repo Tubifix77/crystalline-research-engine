@@ -1,6 +1,65 @@
 {
   "schema_version": 1,
-  "description": "Synthetic smoke dataset; not a human-reviewed research benchmark.",
-  "documents": [],
-  "retrieval_cases": []
+  "description": "Small synthetic smoke dataset for retrieval and source-reference plumbing. This is not a human-reviewed research benchmark.",
+  "documents": [
+    {
+      "source_uri": "https://example.test/photovoltaic-study",
+      "filename": "photovoltaic-study.txt",
+      "text": "The photovoltaic coating increased panel efficiency by 8% under laboratory conditions."
+    },
+    {
+      "source_uri": "https://example.test/battery-study",
+      "filename": "battery-study.txt",
+      "text": "Battery storage increased renewable energy capacity by 20% during the pilot."
+    },
+    {
+      "source_uri": "https://example.test/climate-study",
+      "filename": "climate-study.txt",
+      "text": "The climate adaptation program reduced urban heat exposure in the monitored districts."
+    }
+  ],
+  "retrieval_cases": [
+    {
+      "case_id": "photovoltaic-efficiency",
+      "query": "photovoltaic coating panel efficiency",
+      "expected_evidence": [
+        {
+          "source_uri": "https://example.test/photovoltaic-study",
+          "quote_contains": "increased panel efficiency"
+        }
+      ]
+    },
+    {
+      "case_id": "battery-capacity",
+      "query": "battery storage renewable energy capacity",
+      "expected_evidence": [
+        {
+          "source_uri": "https://example.test/battery-study",
+          "quote_contains": "renewable energy capacity"
+        }
+      ]
+    },
+    {
+      "case_id": "climate-heat",
+      "query": "climate adaptation urban heat exposure",
+      "expected_evidence": [
+        {
+          "source_uri": "https://example.test/climate-study",
+          "quote_contains": "urban heat exposure"
+        }
+      ]
+    }
+  ],
+  "synthesis_cases": [
+    {
+      "case_id": "photovoltaic-synthesis",
+      "expected_answer_evidence": [
+        {
+          "source_uri": "https://example.test/photovoltaic-study",
+          "quote_contains": "increased panel efficiency"
+        }
+      ],
+      "expected_finding_types": []
+    }
+  ]
 }
