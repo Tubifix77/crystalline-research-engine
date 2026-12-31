@@ -1,6 +1,10 @@
 import hashlib
 
 import pytest
+from io import BytesIO
+from pypdf import PdfWriter
+
+import cre.ingestion as ingestion
 
 from cre.ingestion import IngestionError, ingest_bytes, ingest_file
 from cre.source_store import SQLiteSourceStore
@@ -81,3 +85,36 @@ def test_corrupt_original_bytes_cannot_be_saved(tmp_path):
     store = SQLiteSourceStore(str(tmp_path / "research.sqlite3"))
     with pytest.raises(ValueError, match="does not match"):
         store.save(document, b"Different.")
+
+
+
+def test_pdf_extraction_records_page_numbers_and_unextractable_pages():
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    document = ingest_bytes(buffer.getvalue(), "file:///blank.pdf", filename="blank.pdf")
+
+    assert document.media_type == "application/pdf"
+    assert document.metadata["page_count"] == 1
+    assert document.extraction_method == "pypdf"
+    assert document.extraction_status == "partial"
+    assert any("Page 1" in warning for warning in document.warnings)
+
+
+def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch):
+    raw = b"One stable source passage."
+    first = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
+    store = SQLiteSourceStore(str(tmp_path / "versions.sqlite3"))
+    first_extraction = store.save(first, raw)
+
+    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "2")
+    second = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
+    second_extraction = store.save(second, raw)
+
+    assert first.document_id == second.document_id
+    assert first_extraction != second_extraction
+    assert first.spans[0].span_id != second.spans[0].span_id
+    assert len(store.list_extractions(first.document_id)) == 2
+    assert len(store.list_passages(first.document_id, first_extraction)) == 1
+    assert len(store.list_passages(first.document_id, second_extraction)) == 1
