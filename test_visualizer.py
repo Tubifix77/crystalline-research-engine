@@ -38,6 +38,7 @@ def main():
             args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
         )
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
         # Attach listeners before navigation so startup exceptions cannot be missed.
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
@@ -308,6 +309,7 @@ def research_evidence_mode_browser_check():
             args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
         )
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
             "console",
@@ -402,6 +404,7 @@ def research_visualizer_edge_cases_browser_check():
             args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
         )
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
             "console",
@@ -582,6 +585,7 @@ def cli_export_visualizer_smoke_check():
                 args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
             )
             page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
             page.on("pageerror", lambda error: page_errors.append(str(error)))
             page.on(
                 "console",
