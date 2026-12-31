@@ -22,6 +22,7 @@
     #provenance.semantic{border-color:#397e65;background:#123327;color:#9be2bd}
     #provenance.nonsemantic{border-color:#9c6a37;background:#392716;color:#ffd09a}
     #provenance.unknown{border-color:#8b7442;background:#302a1c;color:#e8d39e}
+    #provenance.research{border-color:#397eaa;background:#142b40;color:#a8dcff}
     .stat strong{display:block;color:#fff;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
     #toolbar{position:fixed;z-index:4;top:18px;right:20px;display:flex;gap:7px;transform:translateY(78px)}
     .tool{border:1px solid var(--line);background:rgba(13,23,44,.88);padding:8px 11px;border-radius:8px;font-size:12px;color:#dce7ff}
@@ -41,6 +42,9 @@
     #inspector.visible{display:block}
     #inspector h2{font-size:15px;margin:3px 0 8px;overflow-wrap:anywhere}
     #inspector p{font-size:12px;color:#aab9d6;margin:0 0 12px}
+    #inspect-summary{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow:auto}
+    .legend-row{display:flex;align-items:flex-start;gap:8px;color:#aebed9;font-size:10px;margin:6px 0}
+    .legend-swatch{width:12px;height:3px;flex:none;margin-top:6px;border-radius:3px}
     .meta-row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:8px 0;color:#8fa1c4;font-size:11px}
     .meta-row strong{color:#dce7ff;font-weight:550;text-align:right}
     #bottom{position:fixed;z-index:3;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:7px;align-items:center;padding:7px}
@@ -68,7 +72,7 @@
 <body>
   <main id="stage" aria-label="Interactive three-dimensional knowledge lattice"></main>
   <header id="topbar">
-    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span style="color:#7f9dce">/ Explorer</span></h1><div id="provenance" class="unknown" role="status" aria-live="polite">Embedding provenance unknown</div></div>
+    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span id="mode-title" style="color:#7f9dce">/ Explorer</span></h1><div id="provenance" class="unknown" role="status" aria-live="polite">Embedding provenance unknown</div></div>
     <div id="status" class="glass" aria-live="polite">
       <div class="stat"><strong id="node-count">—</strong>Nodes</div>
       <div class="stat"><strong id="edge-count">—</strong>Connections</div>
@@ -84,15 +88,24 @@
       <div class="section-title">Research domains</div>
       <div id="topic-list"></div><div id="empty">No matching concepts.</div>
     </section>
-    <div id="hint" class="glass">Drag to orbit · Scroll to zoom<br>Click a node to inspect and send a ripple through its connections<br>Press Esc to clear selection</div>
+    <section id="edge-legend" class="rail-card glass" style="display:none" aria-label="Research edge legend">
+      <div class="section-title">Evidence relationships</div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#22c55e"></span>Source-checked model-assessed support</div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#06b6d4"></span>Source provenance</div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#ef4444"></span>Source-checked model-assessed contradiction</div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#829dc9"></span>Unassessed or conflicting</div>
+    </section>
+    <div id="hint" class="glass">Drag to orbit · Scroll to zoom<br>Click a node to inspect and send a ripple through its connections<br>Click a relationship line to inspect its assessment and provenance<br>Press Esc to clear selection</div>
   </nav>
   <aside id="inspector" class="glass" aria-live="polite">
-    <div class="eyebrow">Selected knowledge node</div><h2 id="inspect-title"></h2><p id="inspect-topic"></p><p id="inspect-summary"></p>
+    <div class="eyebrow">Selected record</div><h2 id="inspect-title"></h2><p id="inspect-topic"></p><p id="inspect-summary"></p>
     <div class="meta-row"><span>Identifier</span><strong id="inspect-id"></strong></div>
-    <div class="meta-row"><span>Connections</span><strong id="inspect-links"></strong></div>
-    <div class="meta-row"><span>Embedding</span><strong id="inspect-dim"></strong></div>
+    <div class="meta-row"><span>Connections / weight</span><strong id="inspect-links"></strong></div>
+    <div class="meta-row"><span>Type / assessment</span><strong id="inspect-dim"></strong></div>
   </aside>
   <div id="toolbar">
+    <button class="tool" id="mode-exploratory" type="button" aria-pressed="true">Exploratory</button>
+    <button class="tool" id="mode-research" type="button" aria-pressed="false">Research evidence</button>
     <button class="tool" id="clear-filter" type="button">Show all domains</button>
   </div>
   <nav id="bottom" class="glass" aria-label="Visualization controls">
@@ -117,6 +130,12 @@
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
     let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[],adjacency=new Map();
+    let currentMode='exploratory',selectedEdge=null;
+    const researchPalette={
+      claim:{name:'Claims',color:0x60a5fa,css:'#60a5fa'},
+      evidence:{name:'Evidence',color:0xa78bfa,css:'#a78bfa'},
+      source:{name:'Sources',color:0x94a3b8,css:'#94a3b8'}
+    };
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -128,7 +147,7 @@
       return new THREE.Vector3(...coordinates.map(Number));
     }
     function edgePairs(raw){
-      if(Array.isArray(raw))return raw.map(e=>Array.isArray(e)?{a:e[0],b:e[1],weight:1}:{a:e.source??e.from,b:e.target??e.to,weight:e.weight??e.stiffness??1});
+      if(Array.isArray(raw))return raw.map(e=>Array.isArray(e)?{a:e[0],b:e[1],weight:1}:{...e,a:e.source??e.from,b:e.target??e.to,weight:e.weight??e.stiffness??1});
       if(raw&&typeof raw==='object')return Object.entries(raw).map(([key,weight])=>{
         const parts=key.split(/→|->|,/).map(x=>x.trim());
         return parts.length>=2?{a:parts[0],b:parts[1],weight:Number(weight)||0}:null;
@@ -171,17 +190,44 @@
       window.visualizerRippledNodeIds=reached;
     }
     function setSelection(record){
-      selected=record;
+      selectedEdge=null;selected=record;
+      edgeRecords.forEach(edge=>{edge.line.material.opacity=edge.baseOpacity;});
       nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=(record&&n===record)?0.32:0.1;if(n!==record)n.mesh.scale.setScalar(1);});
       $('inspector').classList.toggle('visible',Boolean(record));
       if(!record)return;
+      const metadata=record.raw.metadata||{};
       $('inspect-title').textContent=record.displayLabel;
       $('inspect-topic').textContent=record.topic;
-      $('inspect-summary').textContent=record.raw.metadata?.abstract||record.raw.abstract||record.raw.description||'No abstract was included in this lattice export.';
+      $('inspect-summary').textContent=currentMode==='research'
+        ? JSON.stringify(metadata,null,2)
+        : (metadata.abstract||record.raw.abstract||record.raw.description||'No abstract was included in this lattice export.');
       $('inspect-id').textContent=record.id;
+      $('inspect-links').previousElementSibling.textContent='Connections';
+      $('inspect-dim').previousElementSibling.textContent=currentMode==='research'?'Type / assessment':'Embedding';
       $('inspect-links').textContent=record.degree;
-      $('inspect-dim').textContent=record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied';
+      $('inspect-dim').textContent=currentMode==='research'
+        ? record.type
+        : (record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied');
       nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=n===record?0.32:0.1;n.mesh.scale.setScalar(n===record?1.32:1);});
+    }
+    function setEdgeSelection(edge){
+      selected=null;selectedEdge=edge;
+      nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=.1;n.mesh.scale.setScalar(1);});
+      edgeRecords.forEach(item=>{item.line.material.opacity=item===edge ? .95 : item.baseOpacity;});
+      $('inspector').classList.add('visible');
+      $('inspect-title').textContent=edge.type+' relationship';
+      $('inspect-topic').textContent=edge.a.displayLabel+' → '+edge.b.displayLabel;
+      $('inspect-summary').textContent=JSON.stringify({
+        assessment_state:edge.assessmentState,
+        polarity:edge.polarity,
+        weight:edge.weight,
+        metadata:edge.metadata
+      },null,2);
+      $('inspect-id').textContent=edge.id;
+      $('inspect-links').previousElementSibling.textContent='Relationship weight';
+      $('inspect-dim').previousElementSibling.textContent='Assessment';
+      $('inspect-links').textContent=String(edge.weight);
+      $('inspect-dim').textContent=edge.assessmentState||edge.polarity;
     }
     function matches(record){
       const topicOK=activeTopic==='*'||record.topic===activeTopic;
@@ -192,6 +238,7 @@
       let visible=0;
       nodeRecords.forEach(n=>{const on=matches(n);n.mesh.visible=on;n.labelSprite.visible=on&&showLabels;if(on)visible++;});
       edgeRecords.forEach(e=>{e.line.visible=showEdges&&e.a.mesh.visible&&e.b.mesh.visible;});
+      if(selectedEdge&&(!selectedEdge.a.mesh.visible||!selectedEdge.b.mesh.visible))setSelection(null);
       $('empty').style.display=visible?'none':'block';
       $('node-count').textContent=visible;
       if(selected&&!matches(selected))setSelection(null);
@@ -209,7 +256,12 @@
         btn.append(dot,label,total);btn.addEventListener('click',()=>{activeTopic=active?'*':name;applyFilters();});list.append(btn);
       };
       add('All domains',nodeRecords.length,{css:'#9eafff'},activeTopic==='*');
-      topics.forEach(topic=>add(topic,counts.get(topic),colorInfo(topic),activeTopic===topic));
+      topics.forEach(topic=>{
+        const info=currentMode==='research'
+          ? (Object.values(researchPalette).find(item=>item.name===topic)||{css:'#9eafff'})
+          : colorInfo(topic);
+        add(topic,counts.get(topic),info,activeTopic===topic);
+      });
     }
     function renderEmbeddingProvenance(provenance){
       const badge=$('provenance');
@@ -220,49 +272,94 @@
       if(provenance.semantic){badge.className='semantic';badge.textContent='Semantic embeddings · '+backend+' / '+model;badge.title='The export identifies a semantic embedding backend. This label does not independently validate source quality.';}
       else{badge.className='nonsemantic';badge.textContent='NON-SEMANTIC DEMO · '+backend;badge.title='These vectors are not semantic and must not be interpreted as research relationships.';}
     }
-    function buildGraph(data){
-      if(!data||typeof data!=='object')throw new Error('visualizer_data.json must contain a JSON object.');
+    function renderGraphBadge(data){
+      if(currentMode==='research'){
+        const badge=$('provenance');badge.className='research';
+        badge.textContent='Research evidence graph · schema '+String(data.schema_version??'unknown');
+        badge.title='Relationships come from persisted claim/evidence records. Model assessments are fallible and are not proof of factual truth.';
+        $('mode-title').textContent='/ Research evidence';
+        return;
+      }
+      $('mode-title').textContent='/ Explorer';
       renderEmbeddingProvenance(data.embedding_provenance);
+    }
+    function disposeGraph(){
+      if(!root)return;
+      scene.remove(root);
+      root.traverse(object=>{
+        if(object.geometry)object.geometry.dispose();
+        if(object.material){
+          const materials=Array.isArray(object.material)?object.material:[object.material];
+          materials.forEach(material=>{if(material.map)material.map.dispose();material.dispose();});
+        }
+      });
+      root=null;nodeRecords=[];edgeRecords=[];adjacency=new Map();setSelection(null);
+    }
+    function buildGraph(data){
+      if(!data||typeof data!=='object')throw new Error('Visualizer export must contain a JSON object.');
+      if(currentMode==='research'&&data.graph_type!=='research_evidence')throw new Error('The research export has an unsupported graph_type.');
+      renderGraphBadge(data);
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
-      if(!rawNodes.length)throw new Error('No nodes found in visualizer_data.json.');
+      if(!rawNodes.length&&currentMode!=='research')throw new Error('No nodes found in visualizer_data.json.');
       const positions=rawNodes.map((n,i)=>{
         const candidate=n.position??n.coordinates??n.embedding?.slice?.(0,3);
         if(candidate==null)throw new Error('Node '+String(n.id??i)+' has no position, coordinates, or usable embedding.');
         return vector(candidate);
       });
+      disposeGraph();
       const maxAbs=Math.max(.001,...positions.flatMap(p=>[Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
       const scale=maxAbs<2?18/maxAbs:(maxAbs>32?18/maxAbs:1);
-      const center=positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length);
+      const center=positions.length
+        ? positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length)
+        : new THREE.Vector3();
       const byId=new Map();
       root=new THREE.Group();scene.add(root);
       nodeRecords=rawNodes.map((raw,i)=>{
         if(!raw||typeof raw!=='object')throw new Error('Node at index '+i+' is not an object.');
-        const id=String(raw.id??i),topic=String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
-        const label=String(raw.label??raw.title??raw.name??raw.metadata?.title??id),info=colorInfo(topic);
+        const id=String(raw.id??i),type=String(raw.type||'concept');
+        const topic=currentMode==='research'?(researchPalette[type]?.name||'Other records'):String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
+        const label=String(raw.label??raw.title??raw.name??raw.metadata?.title??id);
+        const info=currentMode==='research'?(researchPalette[type]||{name:topic,color:0x9eafff,css:'#9eafff'}):colorInfo(topic);
         const position=positions[i].sub(center).multiplyScalar(scale);
+        const radius=currentMode==='research'?(type==='claim' ? .5 : type==='evidence' ? .4 : .34):.42;
         const material=new THREE.MeshStandardMaterial({color:info.color,emissive:info.color,emissiveIntensity:.1,metalness:.22,roughness:.3});
-        const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.42,2),material);mesh.position.copy(position);mesh.userData.recordIndex=i;
+        const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(radius,2),material);mesh.position.copy(position);mesh.userData.recordIndex=i;
         const halo=new THREE.Mesh(new THREE.SphereGeometry(.64,20,16),new THREE.MeshBasicMaterial({color:info.color,transparent:true,opacity:.075,side:THREE.BackSide}));
         mesh.add(halo);
         const labelSprite=createLabel(label);labelSprite.position.copy(position).add(new THREE.Vector3(0,.88,0));root.add(mesh,labelSprite);
         if(byId.has(id))throw new Error('Duplicate node identifier: '+id);
-        const record={id,topic,position,mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0,rippleAt:Infinity};
+        const record={id,type,topic,position,velocity:new THREE.Vector3(),mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0,rippleAt:Infinity,index:i};
         byId.set(id,record);return record;
       });
       const pairs=edgePairs(data.edges??data.edge_list);
       edgeRecords=[];adjacency=new Map(nodeRecords.map(node=>[node,[]]));
-      pairs.forEach(pair=>{
+      pairs.forEach((pair,index)=>{
         const a=byId.get(String(pair.a))||nodeRecords[Number(pair.a)],b=byId.get(String(pair.b))||nodeRecords[Number(pair.b)];
         if(!a||!b||a===b)return;
         a.degree++;b.degree++;
         const geometry=new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
-        const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x829dc9,transparent:true,opacity:.24}));
-        line.userData.weight=pair.weight;root.add(line);
-        const edge={a,b,line,weight:pair.weight,rippleAt:Infinity};
+        let color=0x829dc9,opacity=.24;
+        if(currentMode==='research'){
+          if(pair.type==='provenance'){color=0x06b6d4;opacity=.48;}
+          else if(pair.assessment_state==='source_checked_model_assessed_support'){color=0x22c55e;opacity=.68;}
+          else if(pair.assessment_state==='source_checked_model_assessed_contradiction'){color=0xef4444;opacity=.76;}
+          else{color=0x829dc9;opacity=.3;}
+        }
+        const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,transparent:true,opacity}));
+        line.userData.weight=pair.weight;line.userData.edgeIndex=edgeRecords.length;root.add(line);
+        const edge={id:String(pair.id??('edge:'+index)),a,b,line,weight:Number(pair.weight)||1,type:String(pair.type||'connection'),polarity:String(pair.polarity||'neutral'),assessmentState:pair.assessment_state||'unassessed',metadata:pair.metadata||{},baseOpacity:opacity,rippleAt:Infinity};
         edgeRecords.push(edge);adjacency.get(a).push({node:b,edge});adjacency.get(b).push({node:a,edge});
       });
       $('edge-count').textContent=String(edgeRecords.length);
       $('topic-count').textContent=new Set(nodeRecords.map(n=>n.topic)).size;
+      $('edge-legend').style.display=currentMode==='research'?'block':'none';
+      window.visualizerMode=currentMode;
+      window.visualizerLayoutSteps=0;
+      window.visualizerGraphSnapshot=()=>({
+        mode:currentMode,
+        nodes:nodeRecords.map(n=>({id:n.id,type:n.type,position:n.position.toArray()})),
+        edges:edgeRecords.map(e=>({id:e.id,type:e.type,polarity:e.polarity,assessment_state:e.assessmentState,color:'#'+e.line.material.color.getHexString()}))
+      });
       renderTopics();applyFilters();
     }
     function selectFromPointer(event){
@@ -273,13 +370,20 @@
       const hits=raycaster.intersectObjects(nodeRecords.filter(n=>n.mesh.visible).map(n=>n.mesh),false);
       if(hits.length){
         const record=nodeRecords[hits[0].object.userData.recordIndex];setSelection(record);
-        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color,record);
+        const info=currentMode==='research'?(researchPalette[record.type]||colorInfo(record.topic)):colorInfo(record.topic);
+        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),info.color,record);
       }else{
+        if(currentMode==='research'){
+          const edgeHits=raycaster.intersectObjects(edgeRecords.filter(e=>e.line.visible).map(e=>e.line),false);
+          if(edgeHits.length){const edge=edgeRecords[edgeHits[0].object.userData.edgeIndex];setEdgeSelection(edge);return;}
+        }
         const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(plane,new THREE.Vector3());
         if(point)showRipple(point);setSelection(null);
       }
     }
     function bind(){
+      $('mode-exploratory').addEventListener('click',()=>switchMode('exploratory'));
+      $('mode-research').addEventListener('click',()=>switchMode('research'));
       $('search').addEventListener('input',e=>{query=e.target.value.trim();applyFilters();});
       $('clear-filter').addEventListener('click',()=>{activeTopic='*';query='';$('search').value='';applyFilters();});
       $('reset').addEventListener('click',()=>{camera.position.set(0,0,34);camera.lookAt(0,0,0);root.rotation.set(0,0,0);setSelection(null);});
@@ -287,7 +391,7 @@
       $('labels').addEventListener('click',e=>{showLabels=!showLabels;e.currentTarget.setAttribute('aria-pressed',String(showLabels));e.currentTarget.textContent=showLabels?'Labels':'Labels off';applyFilters();});
       $('motion').addEventListener('click',e=>{animateLattice=reducedMotion?false:!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
       if(reducedMotion){$('motion').setAttribute('aria-pressed','false');$('motion').textContent='Motion off';$('motion').title='Disabled by your reduced-motion preference';}
-      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color,record);});
+      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record){const info=currentMode==='research'?(researchPalette[record.type]||colorInfo(record.topic)):colorInfo(record.topic);showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),info.color,record);}});
       renderer.domElement.addEventListener('pointerdown',event=>{if(event.target.closest('button,input'))return;dragStart={x:event.clientX,y:event.clientY};dragMoved=false;renderer.domElement.setPointerCapture(event.pointerId);});
       renderer.domElement.addEventListener('pointermove',event=>{if(!dragStart)return;const dx=event.clientX-dragStart.x,dy=event.clientY-dragStart.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;if(dragMoved){root.rotation.y+=dx*.006;root.rotation.x=clamp(root.rotation.x+dy*.006,-1.25,1.25);}dragStart={x:event.clientX,y:event.clientY};});
       renderer.domElement.addEventListener('pointerup',event=>{if(!dragStart)return;if(!dragMoved)selectFromPointer(event);dragStart=null;});
@@ -297,8 +401,43 @@
       window.addEventListener('resize',resize);
     }
     function resize(){camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);}
+    function stepSignedLayout(dt){
+      if(currentMode!=='research'||!animateLattice)return;
+      const forces=nodeRecords.map(()=>new THREE.Vector3());
+      nodeRecords.forEach((node,index)=>forces[index].addScaledVector(node.position,-.035));
+      edgeRecords.forEach(edge=>{
+        const delta=edge.b.position.clone().sub(edge.a.position);
+        const distance=Math.max(delta.length(),.001),direction=delta.multiplyScalar(1/distance);
+        if(edge.polarity==='attract'){
+          const rest=edge.type==='provenance'?7.5:5.5;
+          const magnitude=(distance-rest)*.42*edge.weight;
+          forces[edge.a.index].addScaledVector(direction,magnitude);
+          forces[edge.b.index].addScaledVector(direction,-magnitude);
+        }else if(edge.polarity==='repel'&&distance<10){
+          const magnitude=(10-distance)*.72*edge.weight;
+          forces[edge.a.index].addScaledVector(direction,-magnitude);
+          forces[edge.b.index].addScaledVector(direction,magnitude);
+        }
+      });
+      nodeRecords.forEach((node,index)=>{
+        node.velocity.addScaledVector(forces[index],dt);
+        node.velocity.multiplyScalar(Math.pow(.9,dt*60));
+        node.velocity.clampLength(0,5);
+        node.position.addScaledVector(node.velocity,dt);
+        node.mesh.position.copy(node.position);
+        node.labelSprite.position.copy(node.position).add(new THREE.Vector3(0,.88,0));
+      });
+      edgeRecords.forEach(edge=>{
+        const attribute=edge.line.geometry.attributes.position;
+        attribute.setXYZ(0,edge.a.position.x,edge.a.position.y,edge.a.position.z);
+        attribute.setXYZ(1,edge.b.position.x,edge.b.position.y,edge.b.position.z);
+        attribute.needsUpdate=true;edge.line.geometry.computeBoundingSphere();
+      });
+      window.visualizerLayoutSteps=(window.visualizerLayoutSteps||0)+1;
+    }
     function animate(){
       requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);frame+=dt;
+      stepSignedLayout(dt);
       if(animateLattice&&!reducedMotion)root.rotation.y+=dt*.035;
       nodeRecords.forEach((n,i)=>{
         const baseScale=(selected===n?1.32:1)*(1+Math.sin(frame*1.35+i*.7)*.025);
@@ -310,7 +449,7 @@
       edgeRecords.forEach(edge=>{
         const elapsed=frame-edge.rippleAt;
         const wave=elapsed>=0&&elapsed<.8?Math.sin(Math.PI*elapsed/.8):0;
-        edge.line.material.opacity=.24+.68*wave;
+        edge.line.material.opacity=edge===selectedEdge ? .95 : edge.baseOpacity+.68*wave;
       });
       for(let i=pulses.length-1;i>=0;i--){const p=pulses[i];p.age+=dt;const t=clamp(p.age/p.life,0,1);p.mesh.scale.setScalar(.6+t*8);p.mesh.material.opacity=.85*(1-t);if(t>=1){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();pulses.splice(i,1);}}
       renderer.render(scene,camera);
@@ -325,14 +464,19 @@
       scene.add(new THREE.AmbientLight(0xb9ccff,.8));
       const key=new THREE.PointLight(0x8bb8ff,2.1,120);key.position.set(10,12,22);scene.add(key);
       const rim=new THREE.PointLight(0x3e9dcb,1.2,100);rim.position.set(-14,-8,-12);scene.add(rim);
-      raycaster=new THREE.Raycaster();pointer=new THREE.Vector2();clock=new THREE.Clock();
+      raycaster=new THREE.Raycaster();raycaster.params.Line.threshold=.55;pointer=new THREE.Vector2();clock=new THREE.Clock();
       $('loading-label').textContent='READING RESEARCH STATE';
       $('motion').setAttribute('aria-pressed',String(animateLattice));
       $('motion').textContent=animateLattice?'Motion on':'Motion off';
-      let data=null,lastLoadError='No data file was found.';
-      // lattice_state.json is the canonical export: it includes positions and topic metadata.
-      // visualizer_data.json is retained only as a compatibility fallback for older exports.
-      for(const path of ['./lattice_state.json','./visualizer_data.json']){
+      currentMode='exploratory';
+      const data=await loadModeData('exploratory');
+      buildGraph(data);bind();updateModeButtons();$('loading').classList.add('done');
+      window.visualizerReady=true;animate();
+    }
+    async function loadModeData(mode){
+      const paths=mode==='research'?['./research_lattice.json']:['./lattice_state.json','./visualizer_data.json'];
+      let lastLoadError='No data file was found.';
+      for(const path of paths){
         try{
           const response=await fetch(path,{cache:'no-store'});
           if(!response.ok){lastLoadError=path+' returned HTTP '+response.status;continue;}
@@ -340,14 +484,30 @@
           if(!candidate||typeof candidate!=='object'||(!Array.isArray(candidate.nodes)&&!candidate.node_embedding)){
             lastLoadError=path+' does not contain a supported node collection';continue;
           }
-          data=candidate;break;
-        }catch(error){
-          lastLoadError=path+' could not be loaded: '+(error?.message||error);
-        }
+          if(mode==='research'&&candidate.graph_type!=='research_evidence'){
+            lastLoadError=path+' is not a research evidence export';continue;
+          }
+          return candidate;
+        }catch(error){lastLoadError=path+' could not be loaded: '+(error?.message||error);}
       }
-      if(!data)throw new Error('Could not load a valid lattice_state.json or visualizer_data.json. '+lastLoadError+' Run python -m http.server 8000 from the project folder.');
-      buildGraph(data);bind();$('loading').classList.add('done');
-      window.visualizerReady=true;animate();
+      throw new Error(lastLoadError);
+    }
+    function updateModeButtons(){
+      $('mode-exploratory').setAttribute('aria-pressed',String(currentMode==='exploratory'));
+      $('mode-research').setAttribute('aria-pressed',String(currentMode==='research'));
+    }
+    async function switchMode(mode){
+      if(mode===currentMode)return;
+      const previousMode=currentMode;
+      try{
+        const data=await loadModeData(mode);
+        currentMode=mode;buildGraph(data);updateModeButtons();
+      }catch(error){
+        currentMode=previousMode;updateModeButtons();
+        const badge=$('provenance');badge.className='unknown';
+        badge.textContent=mode==='research'?'Research export unavailable · run cre-research export-lattice':'Exploratory export unavailable';
+        badge.title=error.message;
+      }
     }
     init().catch(error=>{console.error('Visualizer initialization failed:',error);$('spinner').style.display='none';$('loading-label').textContent='THE LATTICE COULD NOT FORM';$('error').style.display='block';$('error').textContent=error.message+' Open this page through http://localhost:8000/visualizer.html, not file://.';});
   })();
