@@ -46,3 +46,24 @@ def test_source_store_rejects_backup_over_live_database(tmp_path):
 
     with pytest.raises(ValueError, match="must differ"):
         store.backup_to(store.database_path)
+
+
+
+def test_source_store_handles_concurrent_document_writes(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = SQLiteSourceStore(str(tmp_path / "concurrent.sqlite3"))
+    documents = [
+        ingest_bytes(
+            ("Research source %d contains reproducible observations." % index).encode(),
+            "https://example.test/source-%d" % index,
+            filename="source-%d.txt" % index,
+        )
+        for index in range(8)
+    ]
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        list(executor.map(store.save, documents))
+
+    assert all(store.get_document(document.document_id) for document in documents)
+    assert store.integrity_check()["integrity_ok"] is True
