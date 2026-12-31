@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 class SQLiteSourceStore:
@@ -172,6 +172,30 @@ class SQLiteSourceStore:
                 CREATE INDEX IF NOT EXISTS idx_claim_evidence_evidence ON claim_evidence(evidence_id);
                 CREATE INDEX IF NOT EXISTS idx_methods_origin_span ON research_methods(origin_span_id);
                 CREATE INDEX IF NOT EXISTS idx_claim_methods_claim ON claim_methods(claim_id);
+                CREATE TABLE IF NOT EXISTS citations (
+                    citation_id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims(claim_id),
+                    evidence_id TEXT NOT NULL REFERENCES evidence_records(evidence_id),
+                    source_location_id TEXT NOT NULL REFERENCES source_locations(source_location_id),
+                    style TEXT NOT NULL,
+                    reference_entry TEXT NOT NULL,
+                    in_text_citation TEXT NOT NULL,
+                    source_uri TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    integrity_status TEXT NOT NULL CHECK(integrity_status IN (
+                        'verified_source','source_missing','source_location_missing',
+                        'source_hash_mismatch','passage_missing','quote_mismatch'
+                    )),
+                    verification_status TEXT NOT NULL DEFAULT 'unverified' CHECK(verification_status IN (
+                        'unverified','supported','contradicted','qualified','insufficient','unrelated'
+                    )),
+                    quote_text TEXT NOT NULL,
+                    locator_json TEXT NOT NULL,
+                    generated_at TEXT NOT NULL,
+                    UNIQUE(claim_id, evidence_id, source_location_id, style)
+                );
+                CREATE INDEX IF NOT EXISTS idx_citations_claim ON citations(claim_id);
+                CREATE INDEX IF NOT EXISTS idx_citations_evidence ON citations(evidence_id);
             """)
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
@@ -193,6 +217,9 @@ class SQLiteSourceStore:
                     db.execute("UPDATE schema_info SET version = 3")
                     version = 3
                 if version == 3:
+                    db.execute("UPDATE schema_info SET version = 4")
+                    version = 4
+                if version == 4:
                     db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
                 elif version != SCHEMA_VERSION:
                     raise RuntimeError("unsupported source-store schema version %s" % version)
@@ -602,5 +629,78 @@ class SQLiteSourceStore:
             """, (run_id,)).fetchall()
             return [
                 dict(row, section_path=json.loads(row["section_path_json"]))
+                for row in rows
+            ]
+
+
+    def get_extraction(self, extraction_id: str):
+        """Return one exact historical extraction rather than silently using latest."""
+        with self._connection() as db:
+            row = db.execute("""
+                SELECT * FROM document_extractions WHERE extraction_id = ?
+            """, (extraction_id,)).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            result["metadata"] = json.loads(result.pop("metadata_json"))
+            result["warnings"] = json.loads(result.pop("warnings_json"))
+            return result
+
+    def get_passage(self, span_id: str):
+        """Return a passage with its exact source extraction and document identifiers."""
+        with self._connection() as db:
+            row = db.execute("""
+                SELECT p.*, de.document_id, de.extracted_text, de.metadata_json,
+                       de.extraction_status
+                FROM passages p
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                WHERE p.span_id = ?
+            """, (span_id,)).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            result["section_path"] = json.loads(result.pop("section_path_json"))
+            result["metadata"] = json.loads(result.pop("metadata_json"))
+            return result
+
+    def save_citation(self, citation) -> str:
+        """Persist a deterministic citation assembled from stored source records."""
+        with self._connection() as db:
+            db.execute("""
+                INSERT OR IGNORE INTO citations (
+                    citation_id, claim_id, evidence_id, source_location_id, style,
+                    reference_entry, in_text_citation, source_uri, content_sha256,
+                    integrity_status, verification_status, quote_text, locator_json,
+                    generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                citation.citation_id, citation.claim_id, citation.evidence_id,
+                citation.source_location_id, citation.style, citation.reference_entry,
+                citation.in_text_citation, citation.source_uri, citation.content_sha256,
+                citation.integrity_status, citation.verification_status,
+                citation.quote_text, json.dumps(citation.locator, sort_keys=True),
+                citation.generated_at,
+            ))
+        return citation.citation_id
+
+    def get_citation(self, citation_id: str):
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT * FROM citations WHERE citation_id = ?", (citation_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            result["locator"] = json.loads(result.pop("locator_json"))
+            return result
+
+    def list_citations_for_claim(self, claim_id: str):
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT * FROM citations WHERE claim_id = ?
+                ORDER BY source_uri, style
+            """, (claim_id,)).fetchall()
+            return [
+                dict(row, locator=json.loads(row["locator_json"]))
                 for row in rows
             ]
