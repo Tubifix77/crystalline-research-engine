@@ -9,7 +9,7 @@ A research exploration environment built around a physics-inspired knowledge lat
 - **Concept Search** - Find nodes by identifier, title, or research domain
 - **Domain Navigation** - Filter the lattice by its actual topic metadata
 - **Node Inspection** - Select a concept to inspect its identifier, domain, embedding dimensions, and connection count
-- **Ripple Interactions** - Click the scene or create a ripple to explore the lattice
+- **Graph-Propagating Ripples** - Click a node to send a visible pulse through its connected concepts; clicking empty space creates a local positional ripple
 - **Visual Controls** - Toggle connections, labels, and ambient motion; reset the camera
 - **Topic Color Coding** - Visual differentiation by research domain:
   - 🟦 **Cyan** = Quantum Computing concepts
@@ -109,7 +109,7 @@ Tests verify:
 - Node and edge counts from lattice_state.json
 - Controls and edge visibility toggling
 - Clicking a rendered node opens its inspector; Escape clears the selection
-- The ripple control creates and cleans up a temporary scene object without JavaScript errors
+- A node-origin ripple reaches connected nodes and edges in graph-hop order; background clicks create local ripples
 
 ## 📁 Project Structure
 
@@ -137,7 +137,7 @@ crystalline-research-engine/
 - **Domain rail** - Topic metadata drives the domain filters and color coding.
 - **Inspector** - Selecting a node reveals its ID, topic, embedding dimensionality, and degree.
 - **Connections** - Only relationships present in `lattice_state.json` are drawn.
-- **Ripples** - Click interactions create animated rings in the scene.
+- **Ripples** - Clicking a node sends a pulse along the lattice's actual edges, lighting connected nodes and links one hop at a time. Clicking empty space creates a local ring without graph propagation.
 
 The visualizer is an exploratory rendering of the exported state; it does not infer or invent citations, evidence, or relationships.
 
