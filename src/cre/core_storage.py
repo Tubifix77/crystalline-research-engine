@@ -109,7 +109,7 @@ class PhaseChangeLattice:
                 else 0.0
             )
             similarity = float(np.clip(similarity, -1.0, 1.0))
-            if similarity > self.baseline:
+            if denominator > 0 and similarity > self.baseline:
                 key = (node.id, other_id) if node.id < other_id else (other_id, node.id)
                 self.edges[key] = similarity - self.baseline
         self.nodes[node.id] = node
