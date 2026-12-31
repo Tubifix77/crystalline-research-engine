@@ -188,7 +188,7 @@ class OllamaCitationSupportVerifier:
                 citations_by_span.setdefault(evidence["span_id"], []).append(citation)
 
         counts = {
-            "supported": 0, "contradicted": 0, "qualified": 0,
+            "supports": 0, "contradicted": 0, "qualified": 0,
             "insufficient": 0, "unrelated": 0, "weak": 0,
             "failed": 0, "skipped": 0,
         }
