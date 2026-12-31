@@ -72,7 +72,7 @@
 <body>
   <main id="stage" aria-label="Interactive three-dimensional knowledge lattice"></main>
   <header id="topbar">
-    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span style="color:#7f9dce">/ Explorer</span></h1><div id="provenance" class="unknown" role="status" aria-live="polite">Embedding provenance unknown</div></div>
+    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span id="mode-title" style="color:#7f9dce">/ Explorer</span></h1><div id="provenance" class="unknown" role="status" aria-live="polite">Embedding provenance unknown</div></div>
     <div id="status" class="glass" aria-live="polite">
       <div class="stat"><strong id="node-count">—</strong>Nodes</div>
       <div class="stat"><strong id="edge-count">—</strong>Connections</div>
@@ -271,8 +271,10 @@
         const badge=$('provenance');badge.className='research';
         badge.textContent='Research evidence graph · schema '+String(data.schema_version??'unknown');
         badge.title='Relationships come from persisted claim/evidence records. Model assessments are fallible and are not proof of factual truth.';
+        $('mode-title').textContent='/ Research evidence';
         return;
       }
+      $('mode-title').textContent='/ Explorer';
       renderEmbeddingProvenance(data.embedding_provenance);
     }
     function disposeGraph(){
@@ -301,7 +303,9 @@
       disposeGraph();
       const maxAbs=Math.max(.001,...positions.flatMap(p=>[Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
       const scale=maxAbs<2?18/maxAbs:(maxAbs>32?18/maxAbs:1);
-      const center=positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length);
+      const center=positions.length
+        ? positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length)
+        : new THREE.Vector3();
       const byId=new Map();
       root=new THREE.Group();scene.add(root);
       nodeRecords=rawNodes.map((raw,i)=>{
