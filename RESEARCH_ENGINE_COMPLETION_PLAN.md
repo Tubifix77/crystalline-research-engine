@@ -18,7 +18,6 @@
   - [x] Explicit unsupported-format errors, extraction warnings, content-based duplicate handling, and corrupt-PDF errors.
   - [x] Default 20 MiB source and 1,000-page PDF limits; malformed text decoding is retained with a warning.
   - [x] Scanned pages can be OCRed explicitly; unrecognized pages remain marked partial rather than silently treated as readable.
-  - [ ] Full hostile-input security review and host-level outbound-network enforcement are tracked in Step 5.
 
 ## 2. Claims and evidence representation
 - [ ] Extract atomic claims and supporting or opposing evidence.
