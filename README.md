@@ -233,7 +233,7 @@ cre-research --db research.sqlite3 export-lattice \
   --output research_lattice.json
 ~~~
 
-The exporter opens the SQLite database read-only. It writes a versioned JSON graph with stable namespaced record IDs, deterministic initial positions, corpus metadata, and the source and assessment provenance available in the database. The default output is `research_lattice.json`; place that file beside `visualizer.html`.
+The exporter opens the SQLite database read-only. Research lattice exports currently use `schema_version: 1` and contain stable namespaced record IDs, deterministic initial positions, corpus metadata, and the source and assessment provenance available in the database. The default output is `research_lattice.json`; place that file beside `visualizer.html`.
 
 Start the local server:
 
@@ -315,6 +315,7 @@ CRE is not yet a production-ready research assistant:
 - The system has no production authentication/authorization, multi-user isolation, deployment observability, managed secret handling, or demonstrated high-load operation.
 - Host/container egress policy, monitored backup/restore drills, and deployment-specific security review remain necessary.
 - Exploratory visualizer similarity links are not evidence links. Research-mode support and contradiction edges are model-assessed relationships, not proof; no human-review state or claim-to-claim contradiction model is persisted yet.
+- 3D node and relationship selection is currently pointer-driven. Mode controls, filters, and the relationship legend are keyboard-focusable, but keyboard-only navigation through individual graph records is limited.
 
 Use CRE to explore and organize research, not as an autonomous authority for scientific, clinical, legal, policy, or other high-impact conclusions. Inspect original sources and verify important claims independently.
 
