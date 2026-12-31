@@ -127,7 +127,8 @@ save_lattice_state(lattice, "lattice_state.json")
 
 - **`ingestion.py`** - Source document normalization and stable passage extraction
 - **`bibliography.py`** - Conservative bibliographic field and reference extraction
-- **`source_store.py`** - SQLite persistence for original source bytes, source locations, versioned extractions, and passages
+- **`source_store.py`** - SQLite persistence for sources, passages, extraction runs, claims, evidence, and methods
+- **`research_records.py`** - Typed, provenance-aware claim/evidence/method records
 - **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
 - **`interface.py`** - Radial semantic-query scoring over lattice nodes
@@ -161,7 +162,8 @@ crystalline-research-engine/
 │   ├── __init__.py
 │   ├── ingestion.py         # Source and passage extraction
 │   ├── bibliography.py      # Bibliographic metadata and reference extraction
-│   ├── source_store.py      # Original source and extraction persistence
+│   ├── source_store.py      # Source, claim, evidence, and method persistence
+│   ├── research_records.py  # Typed claim/evidence/method records
 │   ├── core_storage.py      # Lattice data models
 │   ├── embedding.py         # Concept embeddings
 │   ├── interface.py         # HTML integration
