@@ -62,6 +62,8 @@ python -m http.server 8000
 # Open http://localhost:8000/visualizer.html
 ```
 
+Every newly generated `lattice_state.json` includes an `embedding_provenance` object recording the backend, model and whether the vectors are semantic, plus `schema_version: 2`. Exports created before this field existed have unknown provenance; do not assume they were produced by a semantic backend.
+
 The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
 
 ### Option 2: Full Demo

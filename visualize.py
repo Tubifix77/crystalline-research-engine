@@ -60,9 +60,10 @@ def build_lattice(documents, *, allow_random_fallback=False):
         raise ValueError("each document must be an (id, topic, abstract) tuple") from None
 
     embedding_options = {"allow_random_fallback": True} if allow_random_fallback else {}
-    embeddings = np.asarray(
-        embed_sentences(list(abstracts), **embedding_options), dtype=float
+    embeddings, embedding_provenance = embed_sentences(
+        list(abstracts), return_metadata=True, **embedding_options
     )
+    embeddings = np.asarray(embeddings, dtype=float)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise ValueError(
             f"embedding backend returned {embeddings.shape}; "
@@ -83,6 +84,7 @@ def build_lattice(documents, *, allow_random_fallback=False):
         )
         node.metadata.update({"topic": topic, "abstract": abstract})
         lattice.add_node(node)
+    lattice.embedding_provenance = dict(embedding_provenance)
     return lattice
 
 
@@ -105,7 +107,14 @@ def save_lattice_state(lattice, path="lattice_state.json"):
     for (src, dst), stiffness in lattice.edges.items():
         edges_data[f"{src}→{dst}"] = float(stiffness)
 
+    provenance = getattr(
+        lattice,
+        "embedding_provenance",
+        {"backend": None, "model": None, "semantic": None},
+    )
     state = {
+        "schema_version": 2,
+        "embedding_provenance": dict(provenance),
         "nodes": nodes_data,
         "edges": edges_data,
         "baseline": lattice.baseline,
@@ -141,6 +150,7 @@ def main(argv=None):
     lattice = build_lattice(
         DOCUMENTS, allow_random_fallback=args.allow_random_fallback
     )
+    print(f"Embedding provenance: {lattice.embedding_provenance}")
     save_lattice_state(lattice, args.output)
 
 

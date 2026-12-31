@@ -10,7 +10,10 @@ def test_default_documents_build_the_expected_lattice(monkeypatch):
     monkeypatch.setattr(
         visualize,
         "embed_sentences",
-        lambda texts: np.ones((len(texts), 4), dtype=float),
+        lambda texts, **kwargs: (
+            np.ones((len(texts), 4), dtype=float),
+            {"backend": "test", "model": "fixture", "semantic": True},
+        ),
     )
 
     lattice = visualize.build_lattice(visualize.DOCUMENTS)
@@ -58,6 +61,10 @@ def test_save_lattice_state_does_not_mutate_nodes(tmp_path):
 
     saved = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved["num_nodes"] == 1
+    assert saved["schema_version"] == 2
+    assert saved["embedding_provenance"] == {
+        "backend": None, "model": None, "semantic": None
+    }
     assert saved["nodes"][0]["metadata"]["topic"] == "Test"
 
 
@@ -65,7 +72,10 @@ def test_main_generates_the_default_dataset(tmp_path, monkeypatch):
     monkeypatch.setattr(
         visualize,
         "embed_sentences",
-        lambda texts: np.ones((len(texts), 4), dtype=float),
+        lambda texts, **kwargs: (
+            np.ones((len(texts), 4), dtype=float),
+            {"backend": "test", "model": "fixture", "semantic": True},
+        ),
     )
     output_path = tmp_path / "generated.json"
 
@@ -74,6 +84,9 @@ def test_main_generates_the_default_dataset(tmp_path, monkeypatch):
     saved = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved["num_nodes"] == 14
     assert len(saved["nodes"]) == 14
+    assert saved["embedding_provenance"] == {
+        "backend": "test", "model": "fixture", "semantic": True
+    }
 
 
 def test_build_lattice_batches_embeddings_and_uses_pca_positions(monkeypatch):
@@ -93,9 +106,9 @@ def test_build_lattice_batches_embeddings_and_uses_pca_positions(monkeypatch):
     )
     calls = []
 
-    def fake_embed(texts):
+    def fake_embed(texts, **kwargs):
         calls.append(list(texts))
-        return vectors
+        return vectors, {"backend": "test", "model": "fixture", "semantic": True}
 
     monkeypatch.setattr(visualize, "embed_sentences", fake_embed)
     lattice = visualize.build_lattice(documents)
@@ -105,6 +118,7 @@ def test_build_lattice_batches_embeddings_and_uses_pca_positions(monkeypatch):
     assert positions.shape == (4, 3)
     np.testing.assert_allclose(positions.mean(axis=0), np.zeros(3), atol=1e-10)
     assert np.linalg.matrix_rank(positions) == 3
+    assert lattice.embedding_provenance["backend"] == "test"
 
 
 def test_pca_rejects_empty_or_non_finite_embeddings():
