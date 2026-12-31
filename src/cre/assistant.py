@@ -216,6 +216,14 @@ class ResearchAssistant:
                     "error": "%s: %s" % (type(error).__name__, error),
                 })
                 continue
+            extraction_failures = extraction["extraction"].get("failures", [])
+            if any("timeout" in failure.lower() for failure in extraction_failures):
+                extractions.append({
+                    "document_id": document_id,
+                    "error": "Ollama request timed out; workflow stopped before processing further documents.",
+                    "result": extraction,
+                })
+                break
             extractions.append({
                 "document_id": document_id,
                 "result": extraction,
