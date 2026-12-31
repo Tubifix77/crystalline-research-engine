@@ -46,10 +46,10 @@ def _get_sentence_transformer():
     return _sentence_transformer
 
 
-def embed_sentences(
+def embed_sentences_with_provenance(
     sentences: Iterable[str], *, allow_random_fallback: bool = False
-) -> np.ndarray:
-    """Return normalized sentence embeddings from a semantic backend.
+ ) -> tuple[np.ndarray, dict]:
+    """Return normalized vectors and truthful backend provenance.
 
     Backend priority is Sentence Transformers, then Ollama nomic-embed-text,
     then all-minilm. If none is usable, raise EmbeddingBackendUnavailable.
@@ -57,7 +57,9 @@ def embed_sentences(
     """
     sentence_list = list(sentences)
     if not sentence_list:
-        return np.empty((0, 0), dtype=np.float32)
+        return np.empty((0, 0), dtype=np.float32), {
+            "provider": "none", "model": None, "semantic": None, "status": "empty"
+        }
     if any(not isinstance(sentence, str) for sentence in sentence_list):
         raise TypeError("all sentences must be strings")
 
@@ -73,7 +75,11 @@ def embed_sentences(
                 RuntimeWarning, stacklevel=2,
             )
         else:
-            return _normalize_rows(values, len(sentence_list))
+            return _normalize_rows(values, len(sentence_list)), {
+                "provider": "sentence-transformers",
+                "model": "distilbert-base-nli-mean-tokens",
+                "semantic": True, "status": "ok"
+            }
 
     try:
         import ollama
@@ -90,7 +96,10 @@ def embed_sentences(
                     RuntimeWarning, stacklevel=2,
                 )
             else:
-                return _normalize_rows(response["embeddings"], len(sentence_list))
+                return _normalize_rows(response["embeddings"], len(sentence_list)), {
+                    "provider": "ollama", "model": model,
+                    "semantic": True, "status": "ok"
+                }
 
     if allow_random_fallback:
         warnings.warn(
@@ -99,7 +108,10 @@ def embed_sentences(
             RuntimeWarning, stacklevel=2,
         )
         random_vectors = np.random.randn(len(sentence_list), 768).astype(np.float32)
-        return _normalize_rows(random_vectors, len(sentence_list))
+        return _normalize_rows(random_vectors, len(sentence_list)), {
+            "provider": "numpy-random", "model": None,
+            "semantic": False, "status": "non-semantic-demo"
+        }
 
     raise EmbeddingBackendUnavailable(
         "No semantic embedding backend is available. Install and configure one: "
@@ -108,6 +120,14 @@ def embed_sentences(
         "Random vectors are disabled by default; pass allow_random_fallback=True "
         "only for non-semantic demonstrations."
     )
+
+
+def embed_sentences(sentences: Iterable[str], *, allow_random_fallback: bool = False) -> np.ndarray:
+    """Backward-compatible vector-only API."""
+    vectors, _ = embed_sentences_with_provenance(
+        sentences, allow_random_fallback=allow_random_fallback
+    )
+    return vectors
 
 
 if __name__ == "__main__":  # pragma: no cover
