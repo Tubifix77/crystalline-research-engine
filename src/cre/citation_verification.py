@@ -188,7 +188,7 @@ class OllamaCitationSupportVerifier:
                 citations_by_span.setdefault(evidence["span_id"], []).append(citation)
 
         counts = {
-            "supports": 0, "contradicted": 0, "qualified": 0,
+            "supports": 0, "contradicted": 0, "qualifies": 0,
             "insufficient": 0, "unrelated": 0, "weak": 0,
             "failed": 0, "skipped": 0,
         }
@@ -381,7 +381,7 @@ class OllamaCitationSupportVerifier:
             citations_checked=sum(counts[key] for key in VERIFICATION_VERDICTS),
             supported_count=counts["supports"],
             contradicted_count=counts["contradicted"],
-            qualified_count=counts["qualified"],
+            qualified_count=counts["qualifies"],
             insufficient_count=counts["insufficient"],
             unrelated_count=counts["unrelated"],
             weak_evidence_count=counts["weak"],
