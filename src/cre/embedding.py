@@ -1,6 +1,6 @@
 """Sentence embedding helpers with optional local semantic backends."""
 
-from typing import Iterable
+from typing import Iterable, Tuple
 import warnings
 
 import numpy as np
@@ -48,7 +48,7 @@ def _get_sentence_transformer():
 
 def embed_sentences_with_provenance(
     sentences: Iterable[str], *, allow_random_fallback: bool = False
- ) -> tuple[np.ndarray, dict]:
+) -> Tuple[np.ndarray, dict]:
     """Return normalized vectors and truthful backend provenance.
 
     Backend priority is Sentence Transformers, then Ollama nomic-embed-text,
@@ -122,7 +122,9 @@ def embed_sentences_with_provenance(
     )
 
 
-def embed_sentences(sentences: Iterable[str], *, allow_random_fallback: bool = False) -> np.ndarray:
+def embed_sentences(
+    sentences: Iterable[str], *, allow_random_fallback: bool = False
+) -> np.ndarray:
     """Backward-compatible vector-only API."""
     vectors, _ = embed_sentences_with_provenance(
         sentences, allow_random_fallback=allow_random_fallback
