@@ -209,7 +209,7 @@
     function setEdgeSelection(edge){
       selected=null;selectedEdge=edge;
       nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=.1;n.mesh.scale.setScalar(1);});
-      edgeRecords.forEach(item=>{item.line.material.opacity=item===edge?.95:item.baseOpacity;});
+      edgeRecords.forEach(item=>{item.line.material.opacity=item===edge ? .95 : item.baseOpacity;});
       $('inspector').classList.add('visible');
       $('inspect-title').textContent=edge.type+' relationship';
       $('inspect-topic').textContent=edge.a.displayLabel+' → '+edge.b.displayLabel;
@@ -260,9 +260,31 @@
       if(provenance.semantic){badge.className='semantic';badge.textContent='Semantic embeddings · '+backend+' / '+model;badge.title='The export identifies a semantic embedding backend. This label does not independently validate source quality.';}
       else{badge.className='nonsemantic';badge.textContent='NON-SEMANTIC DEMO · '+backend;badge.title='These vectors are not semantic and must not be interpreted as research relationships.';}
     }
-    function buildGraph(data){
-      if(!data||typeof data!=='object')throw new Error('visualizer_data.json must contain a JSON object.');
+    function renderGraphBadge(data){
+      if(currentMode==='research'){
+        const badge=$('provenance');badge.className='research';
+        badge.textContent='Research evidence graph · schema '+String(data.schema_version??'unknown');
+        badge.title='Relationships come from persisted claim/evidence records. Model assessments are fallible and are not proof of factual truth.';
+        return;
+      }
       renderEmbeddingProvenance(data.embedding_provenance);
+    }
+    function disposeGraph(){
+      if(!root)return;
+      scene.remove(root);
+      root.traverse(object=>{
+        if(object.geometry)object.geometry.dispose();
+        if(object.material){
+          const materials=Array.isArray(object.material)?object.material:[object.material];
+          materials.forEach(material=>{if(material.map)material.map.dispose();material.dispose();});
+        }
+      });
+      root=null;nodeRecords=[];edgeRecords=[];adjacency=new Map();setSelection(null);
+    }
+    function buildGraph(data){
+      if(!data||typeof data!=='object')throw new Error('Visualizer export must contain a JSON object.');
+      if(currentMode==='research'&&data.graph_type!=='research_evidence')throw new Error('The research export has an unsupported graph_type.');
+      renderGraphBadge(data);
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
       if(!rawNodes.length)throw new Error('No nodes found in visualizer_data.json.');
       const positions=rawNodes.map((n,i)=>{
@@ -270,6 +292,7 @@
         if(candidate==null)throw new Error('Node '+String(n.id??i)+' has no position, coordinates, or usable embedding.');
         return vector(candidate);
       });
+      disposeGraph();
       const maxAbs=Math.max(.001,...positions.flatMap(p=>[Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)]));
       const scale=maxAbs<2?18/maxAbs:(maxAbs>32?18/maxAbs:1);
       const center=positions.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/positions.length);
@@ -277,32 +300,50 @@
       root=new THREE.Group();scene.add(root);
       nodeRecords=rawNodes.map((raw,i)=>{
         if(!raw||typeof raw!=='object')throw new Error('Node at index '+i+' is not an object.');
-        const id=String(raw.id??i),topic=String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
-        const label=String(raw.label??raw.title??raw.name??raw.metadata?.title??id),info=colorInfo(topic);
+        const id=String(raw.id??i),type=String(raw.type||'concept');
+        const topic=currentMode==='research'?(researchPalette[type]?.name||'Other records'):String(raw.metadata?.topic??raw.topic??raw.category??'Unclassified');
+        const label=String(raw.label??raw.title??raw.name??raw.metadata?.title??id);
+        const info=currentMode==='research'?(researchPalette[type]||{name:topic,color:0x9eafff,css:'#9eafff'}):colorInfo(topic);
         const position=positions[i].sub(center).multiplyScalar(scale);
+        const radius=currentMode==='research'?(type==='claim' ? .5 : type==='evidence' ? .4 : .34):.42;
         const material=new THREE.MeshStandardMaterial({color:info.color,emissive:info.color,emissiveIntensity:.1,metalness:.22,roughness:.3});
-        const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.42,2),material);mesh.position.copy(position);mesh.userData.recordIndex=i;
+        const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(radius,2),material);mesh.position.copy(position);mesh.userData.recordIndex=i;
         const halo=new THREE.Mesh(new THREE.SphereGeometry(.64,20,16),new THREE.MeshBasicMaterial({color:info.color,transparent:true,opacity:.075,side:THREE.BackSide}));
         mesh.add(halo);
         const labelSprite=createLabel(label);labelSprite.position.copy(position).add(new THREE.Vector3(0,.88,0));root.add(mesh,labelSprite);
         if(byId.has(id))throw new Error('Duplicate node identifier: '+id);
-        const record={id,topic,position,mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0,rippleAt:Infinity};
+        const record={id,type,topic,position,velocity:new THREE.Vector3(),mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0,rippleAt:Infinity,index:i};
         byId.set(id,record);return record;
       });
       const pairs=edgePairs(data.edges??data.edge_list);
       edgeRecords=[];adjacency=new Map(nodeRecords.map(node=>[node,[]]));
-      pairs.forEach(pair=>{
+      pairs.forEach((pair,index)=>{
         const a=byId.get(String(pair.a))||nodeRecords[Number(pair.a)],b=byId.get(String(pair.b))||nodeRecords[Number(pair.b)];
         if(!a||!b||a===b)return;
         a.degree++;b.degree++;
         const geometry=new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
-        const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x829dc9,transparent:true,opacity:.24}));
-        line.userData.weight=pair.weight;root.add(line);
-        const edge={a,b,line,weight:pair.weight,rippleAt:Infinity};
+        let color=0x829dc9,opacity=.24;
+        if(currentMode==='research'){
+          if(pair.type==='provenance'){color=0x06b6d4;opacity=.48;}
+          else if(pair.assessment_state==='source_checked_model_assessed_support'){color=0x22c55e;opacity=.68;}
+          else if(pair.assessment_state==='source_checked_model_assessed_contradiction'){color=0xef4444;opacity=.76;}
+          else{color=0x829dc9;opacity=.3;}
+        }
+        const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,transparent:true,opacity}));
+        line.userData.weight=pair.weight;line.userData.edgeIndex=edgeRecords.length;root.add(line);
+        const edge={id:String(pair.id??('edge:'+index)),a,b,line,weight:Number(pair.weight)||1,type:String(pair.type||'connection'),polarity:String(pair.polarity||'neutral'),assessmentState:pair.assessment_state||'unassessed',metadata:pair.metadata||{},baseOpacity:opacity,rippleAt:Infinity};
         edgeRecords.push(edge);adjacency.get(a).push({node:b,edge});adjacency.get(b).push({node:a,edge});
       });
       $('edge-count').textContent=String(edgeRecords.length);
       $('topic-count').textContent=new Set(nodeRecords.map(n=>n.topic)).size;
+      $('edge-legend').style.display=currentMode==='research'?'block':'none';
+      window.visualizerMode=currentMode;
+      window.visualizerLayoutSteps=0;
+      window.visualizerGraphSnapshot=()=>({
+        mode:currentMode,
+        nodes:nodeRecords.map(n=>({id:n.id,type:n.type,position:n.position.toArray()})),
+        edges:edgeRecords.map(e=>({id:e.id,type:e.type,polarity:e.polarity,assessment_state:e.assessmentState,color:'#'+e.line.material.color.getHexString()}))
+      });
       renderTopics();applyFilters();
     }
     function selectFromPointer(event){
