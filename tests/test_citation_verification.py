@@ -245,3 +245,23 @@ def test_verifier_returns_clear_result_when_claim_has_no_citations(tmp_path):
     assert summary.run_id is None
     assert summary.citations_checked == 0
     assert any("no generated citations" in warning for warning in summary.warnings)
+
+
+def test_verifier_surfaces_contradictory_evidence(tmp_path):
+    _, store, claim, evidence = _claim_and_citations(tmp_path)
+    payload = {
+        "assessments": [{
+            "evidence_id": evidence.evidence_id,
+            "verdict": "contradicts",
+            "confidence": 0.89,
+            "rationale": "The passage reports an increase rather than the claimed reduction.",
+        }]
+    }
+    summary = OllamaCitationSupportVerifier(
+        "your-chat-model", client=FakeVerifierClient(payload)
+    ).verify_claim_citations(store, claim.claim_id)
+
+    assert summary.contradicted_count == 1
+    assert any("contradict" in warning for warning in summary.warnings)
+    citation = store.list_citations_for_claim(claim.claim_id)[0]
+    assert citation["verification_status"] == "contradicts"
