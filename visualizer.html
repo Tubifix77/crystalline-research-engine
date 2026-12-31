@@ -389,8 +389,43 @@
       window.addEventListener('resize',resize);
     }
     function resize(){camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);}
+    function stepSignedLayout(dt){
+      if(currentMode!=='research'||!animateLattice)return;
+      const forces=nodeRecords.map(()=>new THREE.Vector3());
+      nodeRecords.forEach((node,index)=>forces[index].addScaledVector(node.position,-.035));
+      edgeRecords.forEach(edge=>{
+        const delta=edge.b.position.clone().sub(edge.a.position);
+        const distance=Math.max(delta.length(),.001),direction=delta.multiplyScalar(1/distance);
+        if(edge.polarity==='attract'){
+          const rest=edge.type==='provenance'?7.5:5.5;
+          const magnitude=(distance-rest)*.42*edge.weight;
+          forces[edge.a.index].addScaledVector(direction,magnitude);
+          forces[edge.b.index].addScaledVector(direction,-magnitude);
+        }else if(edge.polarity==='repel'&&distance<10){
+          const magnitude=(10-distance)*.72*edge.weight;
+          forces[edge.a.index].addScaledVector(direction,-magnitude);
+          forces[edge.b.index].addScaledVector(direction,magnitude);
+        }
+      });
+      nodeRecords.forEach((node,index)=>{
+        node.velocity.addScaledVector(forces[index],dt);
+        node.velocity.multiplyScalar(Math.pow(.9,dt*60));
+        node.velocity.clampLength(0,5);
+        node.position.addScaledVector(node.velocity,dt);
+        node.mesh.position.copy(node.position);
+        node.labelSprite.position.copy(node.position).add(new THREE.Vector3(0,.88,0));
+      });
+      edgeRecords.forEach(edge=>{
+        const attribute=edge.line.geometry.attributes.position;
+        attribute.setXYZ(0,edge.a.position.x,edge.a.position.y,edge.a.position.z);
+        attribute.setXYZ(1,edge.b.position.x,edge.b.position.y,edge.b.position.z);
+        attribute.needsUpdate=true;edge.line.geometry.computeBoundingSphere();
+      });
+      window.visualizerLayoutSteps=(window.visualizerLayoutSteps||0)+1;
+    }
     function animate(){
       requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);frame+=dt;
+      stepSignedLayout(dt);
       if(animateLattice&&!reducedMotion)root.rotation.y+=dt*.035;
       nodeRecords.forEach((n,i)=>{
         const baseScale=(selected===n?1.32:1)*(1+Math.sin(frame*1.35+i*.7)*.025);
@@ -402,7 +437,7 @@
       edgeRecords.forEach(edge=>{
         const elapsed=frame-edge.rippleAt;
         const wave=elapsed>=0&&elapsed<.8?Math.sin(Math.PI*elapsed/.8):0;
-        edge.line.material.opacity=.24+.68*wave;
+        edge.line.material.opacity=edge===selectedEdge?.95:edge.baseOpacity+.68*wave;
       });
       for(let i=pulses.length-1;i>=0;i--){const p=pulses[i];p.age+=dt;const t=clamp(p.age/p.life,0,1);p.mesh.scale.setScalar(.6+t*8);p.mesh.material.opacity=.85*(1-t);if(t>=1){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();pulses.splice(i,1);}}
       renderer.render(scene,camera);
@@ -417,7 +452,7 @@
       scene.add(new THREE.AmbientLight(0xb9ccff,.8));
       const key=new THREE.PointLight(0x8bb8ff,2.1,120);key.position.set(10,12,22);scene.add(key);
       const rim=new THREE.PointLight(0x3e9dcb,1.2,100);rim.position.set(-14,-8,-12);scene.add(rim);
-      raycaster=new THREE.Raycaster();pointer=new THREE.Vector2();clock=new THREE.Clock();
+      raycaster=new THREE.Raycaster();raycaster.params.Line.threshold=.55;pointer=new THREE.Vector2();clock=new THREE.Clock();
       $('loading-label').textContent='READING RESEARCH STATE';
       $('motion').setAttribute('aria-pressed',String(animateLattice));
       $('motion').textContent=animateLattice?'Motion on':'Motion off';
