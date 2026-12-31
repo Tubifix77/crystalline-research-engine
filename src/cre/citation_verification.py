@@ -78,6 +78,7 @@ class OllamaCitationSupportVerifier:
         temperature: float = 0.0,
         max_passage_chars: int = 12000,
         weak_confidence_threshold: float = 0.6,
+        request_timeout: float = 180.0,
     ) -> None:
         if not isinstance(model, str) or not model.strip():
             raise ValueError("an explicit Ollama chat model name is required")
@@ -100,6 +101,9 @@ class OllamaCitationSupportVerifier:
         self.temperature = float(temperature)
         self.max_passage_chars = max_passage_chars
         self.weak_confidence_threshold = float(weak_confidence_threshold)
+        if isinstance(request_timeout, bool) or not isinstance(request_timeout, (int, float)) or not math.isfinite(request_timeout) or request_timeout <= 0:
+            raise ValueError("request_timeout must be a positive finite number of seconds")
+        self.request_timeout = float(request_timeout)
 
     def _client(self):
         if self.client is not None:
@@ -110,7 +114,7 @@ class OllamaCitationSupportVerifier:
             raise CitationVerificationError(
                 'Ollama verification requires the optional dependency: pip install ".[ollama]"'
             ) from error
-        return ollama.Client()
+        return ollama.Client(timeout=self.request_timeout)
 
     def _prompt(self, claim_text: str, passage_text: str, evidence_items: List[Dict[str, str]]) -> str:
         schema = {

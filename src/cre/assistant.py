@@ -76,6 +76,8 @@ class ResearchAssistant:
         model_version: Optional[str] = None,
         max_passage_chars: int = 12000,
         extraction_id: Optional[str] = None,
+        request_timeout: float = 180.0,
+        progress_callback=None,
     ):
         if self.store.get_document(document_id) is None:
             raise ValueError("unknown source document: %s" % document_id)
@@ -84,6 +86,8 @@ class ResearchAssistant:
             client=self.claim_client,
             model_version=model_version,
             max_passage_chars=max_passage_chars,
+            request_timeout=request_timeout,
+            progress_callback=progress_callback,
         )
         extraction = extractor.extract_document(
             self.store, document_id, extraction_id=extraction_id
@@ -105,12 +109,14 @@ class ResearchAssistant:
         model: str,
         *,
         model_version: Optional[str] = None,
+        request_timeout: float = 180.0,
     ):
         claims = self.store.list_claims_for_document(document_id)
         verifier = OllamaCitationSupportVerifier(
             model,
             client=self.verifier_client,
             model_version=model_version,
+            request_timeout=request_timeout,
         )
         return [
             asdict(verifier.verify_claim_citations(self.store, claim["claim_id"]))
@@ -131,6 +137,7 @@ class ResearchAssistant:
         min_score: float = 0.0,
         model_version: Optional[str] = None,
         max_context_chars: int = 60000,
+        request_timeout: float = 180.0,
     ):
         retriever = ResearchRetriever(self.store, embedder=self.embedder)
         engine = ResearchSynthesisEngine(
@@ -139,6 +146,7 @@ class ResearchAssistant:
             client=self.synthesis_client,
             model_version=model_version,
             max_context_chars=max_context_chars,
+            request_timeout=request_timeout,
         )
         return engine.synthesize(query, top_k=top_k, min_score=min_score)
 
@@ -177,6 +185,8 @@ class ResearchAssistant:
         max_bytes: int = 20 * 1024 * 1024,
         max_pages: int = 1000,
         ocr_language: str = "eng",
+        model_timeout: float = 180.0,
+        progress_callback=None,
     ):
         ingestion = self.ingest_sources(
             sources, ocr=ocr, timeout=timeout, max_bytes=max_bytes,
@@ -197,6 +207,8 @@ class ResearchAssistant:
                 extraction = self.extract_document(
                     document_id, extraction_model,
                     model_version=extraction_model_version,
+                    request_timeout=model_timeout,
+                    progress_callback=progress_callback,
                 )
             except Exception as error:
                 extractions.append({
@@ -204,6 +216,14 @@ class ResearchAssistant:
                     "error": "%s: %s" % (type(error).__name__, error),
                 })
                 continue
+            extraction_failures = extraction["extraction"].get("failures", [])
+            if any("timeout" in failure.lower() for failure in extraction_failures):
+                extractions.append({
+                    "document_id": document_id,
+                    "error": "Ollama request timed out; workflow stopped before processing further documents.",
+                    "result": extraction,
+                })
+                break
             extractions.append({
                 "document_id": document_id,
                 "result": extraction,
@@ -213,6 +233,7 @@ class ResearchAssistant:
                     verification_results = self.verify_document(
                         document_id, verification_model,
                         model_version=verification_model_version,
+                        request_timeout=model_timeout,
                     )
                     verifications.append({
                         "document_id": document_id,
@@ -238,6 +259,7 @@ class ResearchAssistant:
         synthesis = self.ask(
             query, synthesis_model, top_k=top_k, min_score=min_score,
             model_version=synthesis_model_version,
+            request_timeout=model_timeout,
         )
         return {
             "status": synthesis["status"],
