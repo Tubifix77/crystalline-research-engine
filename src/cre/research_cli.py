@@ -11,6 +11,7 @@ from .evaluation import (
     load_research_evaluation_dataset,
 )
 from .retrieval import ResearchRetriever
+from .lattice_export import export_lattice
 
 
 def _parser():
@@ -47,6 +48,12 @@ def _parser():
     backup = commands.add_parser("backup", help="create a consistent SQLite workspace backup")
     backup.add_argument("--output", required=True)
     commands.add_parser("check", help="check SQLite page integrity and foreign-key consistency")
+
+    lattice = commands.add_parser(
+        "export-lattice", help="export persisted claims, evidence, and source relationships for the 3D visualizer"
+    )
+    lattice.add_argument("--output", default="research_lattice.json")
+    lattice.add_argument("--document-id", action="append", default=[])
 
     ask = commands.add_parser("ask", help="answer a research question from the indexed evidence corpus")
     ask.add_argument("query")
@@ -97,6 +104,20 @@ def _parser():
 
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "export-lattice":
+        try:
+            result = export_lattice(
+                args.db, args.output, document_ids=args.document_id or None
+            )
+        except Exception as error:
+            print(json.dumps({
+                "error": type(error).__name__,
+                "message": str(error),
+            }, ensure_ascii=False), file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return 0
+
     assistant = ResearchAssistant(args.db)
     try:
         if args.command == "ingest":
