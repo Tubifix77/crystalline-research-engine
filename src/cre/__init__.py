@@ -11,6 +11,7 @@ The public API is intentionally small; see the individual modules for implementa
 """
 
 from .core_storage import PhaseChangeLattice, KnowledgeNode
+from .assistant import ResearchAssistant
 from .ingestion_security import TopologicalGate
 from .interface import AcousticQueryEngine
 from .ingestion import (
@@ -38,6 +39,7 @@ from .research_records import (
 )
 
 __all__ = [
+    "ResearchAssistant",
     "PhaseChangeLattice",
     "KnowledgeNode",
     "TopologicalGate",
