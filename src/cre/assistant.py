@@ -109,12 +109,14 @@ class ResearchAssistant:
         model: str,
         *,
         model_version: Optional[str] = None,
+        request_timeout: float = 180.0,
     ):
         claims = self.store.list_claims_for_document(document_id)
         verifier = OllamaCitationSupportVerifier(
             model,
             client=self.verifier_client,
             model_version=model_version,
+            request_timeout=request_timeout,
         )
         return [
             asdict(verifier.verify_claim_citations(self.store, claim["claim_id"]))
@@ -135,6 +137,7 @@ class ResearchAssistant:
         min_score: float = 0.0,
         model_version: Optional[str] = None,
         max_context_chars: int = 60000,
+        request_timeout: float = 180.0,
     ):
         retriever = ResearchRetriever(self.store, embedder=self.embedder)
         engine = ResearchSynthesisEngine(
@@ -143,6 +146,7 @@ class ResearchAssistant:
             client=self.synthesis_client,
             model_version=model_version,
             max_context_chars=max_context_chars,
+            request_timeout=request_timeout,
         )
         return engine.synthesize(query, top_k=top_k, min_score=min_score)
 
@@ -221,6 +225,7 @@ class ResearchAssistant:
                     verification_results = self.verify_document(
                         document_id, verification_model,
                         model_version=verification_model_version,
+                        request_timeout=model_timeout,
                     )
                     verifications.append({
                         "document_id": document_id,
@@ -246,6 +251,7 @@ class ResearchAssistant:
         synthesis = self.ask(
             query, synthesis_model, top_k=top_k, min_score=min_score,
             model_version=synthesis_model_version,
+            request_timeout=model_timeout,
         )
         return {
             "status": synthesis["status"],
