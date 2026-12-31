@@ -510,3 +510,14 @@ def test_ocr_language_changes_create_distinct_extraction_records(tmp_path, monke
     assert english.document_id == german.document_id
     assert english_id != german_id
     assert len(store.list_extractions(english.document_id)) == 2
+
+
+def test_malformed_utf16_is_retained_with_a_warning():
+    document = ingest_bytes(
+        b"\xff\xfeA\x00\x00", "file:///malformed.txt", filename="malformed.txt"
+    )
+
+    assert "A" in document.extracted_text
+    assert "\ufffd" in document.extracted_text
+    assert document.extraction_status == "partial"
+    assert any("replaced" in warning for warning in document.warnings)
