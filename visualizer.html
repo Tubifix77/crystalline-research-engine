@@ -298,6 +298,7 @@
     function buildGraph(data){
       if(!data||typeof data!=='object')throw new Error('Visualizer export must contain a JSON object.');
       if(currentMode==='research'&&data.graph_type!=='research_evidence')throw new Error('The research export has an unsupported graph_type.');
+      if(currentMode==='research'&&data.schema_version!==1)throw new Error('Unsupported research lattice export schema version: '+String(data.schema_version));
       renderGraphBadge(data);
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
       if(!rawNodes.length&&currentMode!=='research')throw new Error('No nodes found in visualizer_data.json.');
