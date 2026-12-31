@@ -292,7 +292,7 @@
       if(currentMode==='research'&&data.graph_type!=='research_evidence')throw new Error('The research export has an unsupported graph_type.');
       renderGraphBadge(data);
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
-      if(!rawNodes.length)throw new Error('No nodes found in visualizer_data.json.');
+      if(!rawNodes.length&&currentMode!=='research')throw new Error('No nodes found in visualizer_data.json.');
       const positions=rawNodes.map((n,i)=>{
         const candidate=n.position??n.coordinates??n.embedding?.slice?.(0,3);
         if(candidate==null)throw new Error('Node '+String(n.id??i)+' has no position, coordinates, or usable embedding.');
@@ -437,7 +437,7 @@
       edgeRecords.forEach(edge=>{
         const elapsed=frame-edge.rippleAt;
         const wave=elapsed>=0&&elapsed<.8?Math.sin(Math.PI*elapsed/.8):0;
-        edge.line.material.opacity=edge===selectedEdge?.95:edge.baseOpacity+.68*wave;
+        edge.line.material.opacity=edge===selectedEdge ? .95 : edge.baseOpacity+.68*wave;
       });
       for(let i=pulses.length-1;i>=0;i--){const p=pulses[i];p.age+=dt;const t=clamp(p.age/p.life,0,1);p.mesh.scale.setScalar(.6+t*8);p.mesh.material.opacity=.85*(1-t);if(t>=1){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();pulses.splice(i,1);}}
       renderer.render(scene,camera);
@@ -456,10 +456,15 @@
       $('loading-label').textContent='READING RESEARCH STATE';
       $('motion').setAttribute('aria-pressed',String(animateLattice));
       $('motion').textContent=animateLattice?'Motion on':'Motion off';
-      let data=null,lastLoadError='No data file was found.';
-      // lattice_state.json is the canonical export: it includes positions and topic metadata.
-      // visualizer_data.json is retained only as a compatibility fallback for older exports.
-      for(const path of ['./lattice_state.json','./visualizer_data.json']){
+      currentMode='exploratory';
+      const data=await loadModeData('exploratory');
+      buildGraph(data);bind();updateModeButtons();$('loading').classList.add('done');
+      window.visualizerReady=true;animate();
+    }
+    async function loadModeData(mode){
+      const paths=mode==='research'?['./research_lattice.json']:['./lattice_state.json','./visualizer_data.json'];
+      let lastLoadError='No data file was found.';
+      for(const path of paths){
         try{
           const response=await fetch(path,{cache:'no-store'});
           if(!response.ok){lastLoadError=path+' returned HTTP '+response.status;continue;}
@@ -467,14 +472,30 @@
           if(!candidate||typeof candidate!=='object'||(!Array.isArray(candidate.nodes)&&!candidate.node_embedding)){
             lastLoadError=path+' does not contain a supported node collection';continue;
           }
-          data=candidate;break;
-        }catch(error){
-          lastLoadError=path+' could not be loaded: '+(error?.message||error);
-        }
+          if(mode==='research'&&candidate.graph_type!=='research_evidence'){
+            lastLoadError=path+' is not a research evidence export';continue;
+          }
+          return candidate;
+        }catch(error){lastLoadError=path+' could not be loaded: '+(error?.message||error);}
       }
-      if(!data)throw new Error('Could not load a valid lattice_state.json or visualizer_data.json. '+lastLoadError+' Run python -m http.server 8000 from the project folder.');
-      buildGraph(data);bind();$('loading').classList.add('done');
-      window.visualizerReady=true;animate();
+      throw new Error(lastLoadError);
+    }
+    function updateModeButtons(){
+      $('mode-exploratory').setAttribute('aria-pressed',String(currentMode==='exploratory'));
+      $('mode-research').setAttribute('aria-pressed',String(currentMode==='research'));
+    }
+    async function switchMode(mode){
+      if(mode===currentMode)return;
+      const previousMode=currentMode;
+      try{
+        const data=await loadModeData(mode);
+        currentMode=mode;buildGraph(data);updateModeButtons();
+      }catch(error){
+        currentMode=previousMode;updateModeButtons();
+        const badge=$('provenance');badge.className='unknown';
+        badge.textContent=mode==='research'?'Research export unavailable · run cre-research export-lattice':'Exploratory export unavailable';
+        badge.title=error.message;
+      }
     }
     init().catch(error=>{console.error('Visualizer initialization failed:',error);$('spinner').style.display='none';$('loading-label').textContent='THE LATTICE COULD NOT FORM';$('error').style.display='block';$('error').textContent=error.message+' Open this page through http://localhost:8000/visualizer.html, not file://.';});
   })();
