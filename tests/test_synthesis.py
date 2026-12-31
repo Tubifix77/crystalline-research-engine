@@ -65,6 +65,7 @@ def _retrieval_fixture(tmp_path):
             claim.claim_id, evidence.evidence_id, run.run_id, stance="supports"
         ))
         generate_citations_for_claim(store, claim.claim_id)
+        passage_record = store.get_passage(span.span_id)
         claims.append(claim)
         results.append(RetrievedEvidence(
             evidence_id=evidence.evidence_id,
@@ -72,7 +73,7 @@ def _retrieval_fixture(tmp_path):
             passage_text=span.text,
             evidence_type=evidence.evidence_type,
             document_id=document.document_id,
-            extraction_id=document.extraction_id,
+            extraction_id=passage_record["extraction_id"],
             page_number=span.page_number,
             paragraph_number=span.paragraph_number,
             section_path=span.section_path,
