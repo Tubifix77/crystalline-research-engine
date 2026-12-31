@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from typing import Dict, Optional
 import unicodedata
+import re
 from uuid import uuid4
 
 
@@ -161,9 +162,27 @@ class EvidenceRecord:
         evidence_type: str = "other",
         attributes: Optional[Dict[str, object]] = None,
     ) -> "EvidenceRecord":
-        quote = span.text if quote_text is None else quote_text
-        start = span.char_start if char_start is None else char_start
-        end = span.char_end if char_end is None else char_end
+        if quote_text is None:
+            if char_start is not None or char_end is not None:
+                raise ValueError("quote_text is required when excerpt offsets are supplied")
+            quote = span.text
+            start = span.char_start
+            end = span.char_end
+        else:
+            quote = quote_text
+            if (char_start is None) != (char_end is None):
+                raise ValueError("both excerpt offsets must be supplied together")
+            if char_start is None:
+                matches = list(re.finditer(re.escape(quote), span.text))
+                if len(matches) != 1:
+                    raise ValueError(
+                        "quote must occur exactly once in the passage or explicit offsets must be supplied"
+                    )
+                start = span.char_start + matches[0].start()
+                end = start + len(quote)
+            else:
+                start = char_start
+                end = char_end
         evidence_id = _stable_id(
             "evidence", extraction_run_id, span.span_id,
             str(start), str(end), sha256(quote.encode("utf-8")).hexdigest(),
