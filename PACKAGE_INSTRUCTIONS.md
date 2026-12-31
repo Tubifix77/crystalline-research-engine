@@ -1,83 +1,86 @@
-# 📦 Crystalline Research Engine - Package Instructions
+# Local setup and package instructions
 
-## For Your New PC (No Git/GitHub CLI)
+This document describes the current repository. It replaces the original first-upload instructions, which assumed the repository had not yet been created. The project is already maintained in GitHub; do not reinitialize Git or upload a ZIP over the repository.
 
-Since you don't have Git or GitHub CLI installed yet, here's how to upload this repository:
+## Prerequisites
 
-### Option 1: Upload via GitHub Web Interface (Easiest)
+- Python 3.8 or newer.
+- Git for cloning and synchronizing the repository.
+- Ollama for the default claim extraction, citation verification, and synthesis clients.
+- A semantic embedding backend: Ollama embeddings or Sentence Transformers.
+- Optional system Tesseract for scanned-PDF OCR.
+- Node.js is not required for normal Python use. The browser visualizer loads Three.js from a CDN.
 
-1. **Create the repo on GitHub:**
-   - Go to: https://github.com/new
-   - Repository name: `crystalline-research-engine`
-   - Owner: `Tubifix77`
-   - Description: "3D crystalline lattice visualizer with quantum-inspired knowledge domains"
-   - License: Choose MIT (or leave blank if you prefer)
-   - **DO NOT** initialize with README, .gitignore, or license (we'll add our own)
-   - Click **Create repository**
+## Clone and install
 
-2. **Package for upload:**
-   - Select all files in `C:\Users\tuebo\OneDrive\repos\2`
-   - Create a ZIP file of the entire contents (NOT the folder itself)
-   - Upload to your new GitHub repo via "Upload files" button
+~~~powershell
+git clone https://github.com/Tubifix77/crystalline-research-engine.git
+cd crystalline-research-engine
+py -m pip install -e ".[dev,ollama]"
+py -m playwright install chromium
+~~~
 
-3. **Alternative: Drag & Drop**
-   - Simply drag the folder onto https://github.com/Tubifix77/uploadedrop/new/main?repository_id=YOUR_REPO_ID
+For a non-editable install, use py -m pip install . instead of the editable command. Optional extras are documented in README.md:
 
-### Option 2: Install Git (Recommended for future use)
+- ollama — Ollama Python client for chat and embedding operations.
+- sentence-transformers — alternative local semantic embedding backend.
+- ocr — Python OCR integration dependencies; system Tesseract must also be installed.
+- dev — pytest and Playwright development/test dependencies.
 
-If you want to use Git properly in the future:
+Install and start Ollama separately, then pull a chat model and the embedding model you intend to use. For example:
 
-1. **Install Git:**
-   ```powershell
-   winget install Git.Git -e --source winget
-   ```
+~~~powershell
+ollama pull llama3.1
+ollama pull nomic-embed-text
+~~~
 
-2. **Configure Git:**
-   ```powershell
-   git config --global user.name "Your Name"
-   git config --global user.email "your.email@example.com"
-   ```
+The project does not bundle model weights or start the Ollama service.
 
-3. **Create repo and push:**
-   ```powershell
-   cd C:\Users\tuebo\OneDrive\repos\2
-   git init
-   git add .
-   git commit -m "Initial commit: Crystalline Research Engine"
-   git remote add origin https://github.com/Tubifix77/crystalline-research-engine.git
-   git branch -M main
-   git push -u origin main
-   ```
+## Run the research assistant
 
-### Option 3: Install GitHub CLI (gh)
+The installed command is cre-research. A typical local workflow is:
 
-```powershell
-winget install GitHub.cli -e --source winget
-gh auth login
-gh repo create crystalline-research-engine --public --source=. --push
-```
+~~~powershell
+cre-research --db research.sqlite3 ingest papers\study.pdf
+cre-research --db research.sqlite3 extract DOCUMENT_ID --model llama3.1
+cre-research --db research.sqlite3 verify DOCUMENT_ID --model llama3.1
+cre-research --db research.sqlite3 index
+cre-research --db research.sqlite3 ask "What does the evidence show?" --model llama3.1
+~~~
 
-## 📁 Complete Package Contents
+Use the document_id returned by ingestion in the next command. Citation verification is a model assessment, not proof of truth. For the one-command workflow and all available options, see README.md.
 
-Your repository will contain:
+## Run the visualizer
 
-- **Source code:** `src/cre/` (all Python modules)
-- **Visualizer:** `visualizer.html` (standalone 3D visualization)
-- **Tests:** `test_visualizer.py` (maintained Playwright browser test)
-- **Documentation:** `README.md`
-- **Configuration:** `pyproject.toml`, `requirements.txt`, `setup.py`
-- **Data:** `lattice_state.json` (can be regenerated with `visualize.py`)
+~~~powershell
+py visualize.py --output lattice_state.json
+py -m http.server 8000
+~~~
 
-## ✅ What's Ready
+Open http://localhost:8000/visualizer.html. Keep the server running while using the page. Three.js is loaded from jsDelivr, so the browser needs internet access.
 
-All files in your `C:\Users\tuebo\OneDrive\repos\2` folder are production-ready and can be uploaded directly.
+## Tests
 
-## 🎯 Quick Start After Upload
+~~~powershell
+py -m pip install -e ".[dev]"
+py -m playwright install chromium
+py -m pytest -q
+py test_visualizer.py
+~~~
 
-1. Install dependencies: `pip install -r requirements.txt`
-2. Start a local server with `python -m http.server 8000`, then open `http://localhost:8000/visualizer.html`. Three.js is loaded from a CDN, so the browser needs internet access.
-3. Or run the Python demo: `python demo.py`
+The Playwright browser test is part of the maintained automated suite. The retired HTML test pages are not test runners.
 
----
+## Workspace safety
 
-**Need help uploading? Let me know when you've created the GitHub repo and I can help with the next steps!**
+The SQLite database stores original source bytes and research records. Keep it out of public repositories unless the contents are intentionally public. Protect backups to the same standard as the live database.
+
+~~~powershell
+cre-research --db research.sqlite3 check
+cre-research --db research.sqlite3 backup --output backups\research.sqlite3
+~~~
+
+Do not delete or overwrite local untracked research files during Git housekeeping. Before syncing, inspect git status. If tracked local work exists, preserve it and resolve the situation deliberately rather than using destructive reset, clean, or stash commands.
+
+## Project status
+
+CRE is an experimental research prototype, not a production-ready research system. Its model-generated claims and citation assessments require human review. The synthetic evaluation dataset is a smoke test, not an expert-reviewed benchmark. See README.md and RESEARCH_ENGINE_COMPLETION_PLAN.md for capabilities, limitations, and outstanding work.
