@@ -80,7 +80,7 @@
       <div class="section-title">Research domains</div>
       <div id="topic-list"></div><div id="empty">No matching concepts.</div>
     </section>
-    <div id="hint" class="glass">Drag to orbit · Scroll to zoom<br>Click a node to inspect it<br>Press Esc to clear selection</div>
+    <div id="hint" class="glass">Drag to orbit · Scroll to zoom<br>Click a node to inspect and send a ripple through its connections<br>Press Esc to clear selection</div>
   </nav>
   <aside id="inspector" class="glass" aria-live="polite">
     <div class="eyebrow">Selected knowledge node</div><h2 id="inspect-title"></h2><p id="inspect-topic"></p><p id="inspect-summary"></p>
@@ -112,7 +112,7 @@
       {test:/batter|energy/i,name:'Energy & batteries',color:0xffae62,css:'#ffae62'}
     ];
     const colorInfo = topic => palette.find(p=>p.test.test(topic||'')) || {name:topic||'Unclassified',color:0x9eafff,css:'#9eafff'};
-    let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[];
+    let scene,camera,renderer,clock,raycaster,pointer,root,nodeRecords=[],edgeRecords=[],pulses=[],adjacency=new Map();
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let activeTopic='*',query='',selected=null,showEdges=true,showLabels=true,animateLattice=!reducedMotion,frame=0,dragStart=null,dragMoved=false;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -142,10 +142,29 @@
       const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
       sprite.scale.set(4.6,1.15,1);return sprite;
     }
-    function showRipple(position,color=0x8db7ff){
+    function showRipple(position,color=0x8db7ff,sourceRecord=null){
       window.visualizerPulseCount=(window.visualizerPulseCount||0)+1;
       const ring=new THREE.Mesh(new THREE.RingGeometry(.22,.31,56),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));
       ring.position.copy(position);ring.quaternion.copy(camera.quaternion);scene.add(ring);pulses.push({mesh:ring,age:0,life:1.35});
+
+      // A node-origin ripple follows only real graph edges, advancing one hop
+      // at a time. Background clicks remain local scene ripples.
+      nodeRecords.forEach(node=>{node.rippleAt=Infinity;});
+      edgeRecords.forEach(edge=>{edge.rippleAt=Infinity;});
+      const reached=[];
+      if(sourceRecord){
+        const distance=new Map([[sourceRecord,0]]),queue=[sourceRecord];
+        for(let index=0;index<queue.length;index++){
+          const current=queue[index],hop=distance.get(current);
+          reached.push(current.id);
+          current.rippleAt=frame+hop*.34;
+          (adjacency.get(current)||[]).forEach(({node,edge})=>{
+            edge.rippleAt=frame+(hop+1)*.34;
+            if(!distance.has(node)){distance.set(node,hop+1);queue.push(node);}
+          });
+        }
+      }
+      window.visualizerRippledNodeIds=reached;
     }
     function setSelection(record){
       selected=record;
@@ -213,18 +232,20 @@
         mesh.add(halo);
         const labelSprite=createLabel(label);labelSprite.position.copy(position).add(new THREE.Vector3(0,.88,0));root.add(mesh,labelSprite);
         if(byId.has(id))throw new Error('Duplicate node identifier: '+id);
-        const record={id,topic,position,mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0};
+        const record={id,topic,position,mesh,labelSprite,displayLabel:label,raw,degree:0,embeddingSize:Array.isArray(raw.embedding)?raw.embedding.length:0,rippleAt:Infinity};
         byId.set(id,record);return record;
       });
       const pairs=edgePairs(data.edges??data.edge_list);
-      edgeRecords=[];
+      edgeRecords=[];adjacency=new Map(nodeRecords.map(node=>[node,[]]));
       pairs.forEach(pair=>{
         const a=byId.get(String(pair.a))||nodeRecords[Number(pair.a)],b=byId.get(String(pair.b))||nodeRecords[Number(pair.b)];
         if(!a||!b||a===b)return;
         a.degree++;b.degree++;
         const geometry=new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
         const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x829dc9,transparent:true,opacity:.24}));
-        line.userData.weight=pair.weight;root.add(line);edgeRecords.push({a,b,line,weight:pair.weight});
+        line.userData.weight=pair.weight;root.add(line);
+        const edge={a,b,line,weight:pair.weight,rippleAt:Infinity};
+        edgeRecords.push(edge);adjacency.get(a).push({node:b,edge});adjacency.get(b).push({node:a,edge});
       });
       $('edge-count').textContent=String(edgeRecords.length);
       $('topic-count').textContent=new Set(nodeRecords.map(n=>n.topic)).size;
@@ -238,7 +259,7 @@
       const hits=raycaster.intersectObjects(nodeRecords.filter(n=>n.mesh.visible).map(n=>n.mesh),false);
       if(hits.length){
         const record=nodeRecords[hits[0].object.userData.recordIndex];setSelection(record);
-        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color);
+        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color,record);
       }else{
         const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(plane,new THREE.Vector3());
         if(point)showRipple(point);setSelection(null);
@@ -252,7 +273,7 @@
       $('labels').addEventListener('click',e=>{showLabels=!showLabels;e.currentTarget.setAttribute('aria-pressed',String(showLabels));e.currentTarget.textContent=showLabels?'Labels':'Labels off';applyFilters();});
       $('motion').addEventListener('click',e=>{animateLattice=reducedMotion?false:!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
       if(reducedMotion){$('motion').setAttribute('aria-pressed','false');$('motion').textContent='Motion off';$('motion').title='Disabled by your reduced-motion preference';}
-      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color);});
+      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color,record);});
       renderer.domElement.addEventListener('pointerdown',event=>{if(event.target.closest('button,input'))return;dragStart={x:event.clientX,y:event.clientY};dragMoved=false;renderer.domElement.setPointerCapture(event.pointerId);});
       renderer.domElement.addEventListener('pointermove',event=>{if(!dragStart)return;const dx=event.clientX-dragStart.x,dy=event.clientY-dragStart.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;if(dragMoved){root.rotation.y+=dx*.006;root.rotation.x=clamp(root.rotation.x+dy*.006,-1.25,1.25);}dragStart={x:event.clientX,y:event.clientY};});
       renderer.domElement.addEventListener('pointerup',event=>{if(!dragStart)return;if(!dragMoved)selectFromPointer(event);dragStart=null;});
@@ -265,7 +286,18 @@
     function animate(){
       requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);frame+=dt;
       if(animateLattice&&!reducedMotion)root.rotation.y+=dt*.035;
-      nodeRecords.forEach((n,i)=>{if(n.mesh.visible){const pulse=1+Math.sin(frame*1.35+i*.7)*.025;n.mesh.scale.setScalar((selected===n?1.32:1)*pulse);}});
+      nodeRecords.forEach((n,i)=>{
+        const baseScale=(selected===n?1.32:1)*(1+Math.sin(frame*1.35+i*.7)*.025);
+        const elapsed=frame-n.rippleAt;
+        const wave=elapsed>=0&&elapsed<.85?Math.sin(Math.PI*elapsed/.85):0;
+        n.mesh.scale.setScalar(baseScale*(1+.38*wave));
+        n.mesh.material.emissiveIntensity=(selected===n?.32:.1)+.9*wave;
+      });
+      edgeRecords.forEach(edge=>{
+        const elapsed=frame-edge.rippleAt;
+        const wave=elapsed>=0&&elapsed<.8?Math.sin(Math.PI*elapsed/.8):0;
+        edge.line.material.opacity=.24+.68*wave;
+      });
       for(let i=pulses.length-1;i>=0;i--){const p=pulses[i];p.age+=dt;const t=clamp(p.age/p.life,0,1);p.mesh.scale.setScalar(.6+t*8);p.mesh.material.opacity=.85*(1-t);if(t>=1){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();pulses.splice(i,1);}}
       renderer.render(scene,camera);
     }
