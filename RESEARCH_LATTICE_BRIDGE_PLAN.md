@@ -3,12 +3,20 @@
 Temporary working checklist for exporting CRE's real research graph into the 3D lattice visualizer. Work through the steps in order, keep later steps easy to integrate, and delete this document only after every item is complete.
 
 ## 1. Define the research-graph contract
-- [ ] Inspect the current database models, claim/evidence/citation relationships, support assessments, and visualizer input schema.
-- [ ] Define a versioned export schema with stable IDs for claims, evidence passages, sources, and typed relationships.
-- [ ] Preserve source IDs, passage IDs, exact offsets/text, citation metadata, assessment method/status, and available confidence.
-- [ ] Define strict semantics: only explicitly recorded support assessments become support edges; only explicitly assessed claim pairs become contradiction edges. Never infer either from embedding similarity.
-- [ ] Distinguish model-assessed, rule-checked, human-reviewed, rejected, and unknown states. Do not call a model verdict proof or label an edge verified without a documented verification standard.
+- [x] Inspect the current database models, claim/evidence/citation relationships, support assessments, and visualizer input schema.
+- [x] Define the initial versioned graph contract and node/edge semantics (below).
+- [ ] Preserve source IDs, passage IDs, exact offsets/text, citation metadata, assessment method/status, and available confidence in the concrete schema.
+- [x] Define strict semantics: edges come only from persisted `claim_evidence` relations and citation records; never infer support or contradiction from embedding similarity.
+- [x] Distinguish source-integrity checks from model support assessments; model verdicts are fallible and are not proof. There is currently no persisted claim-to-claim contradiction table.
 - [ ] Decide deterministic 3D positioning and layout metadata so exports are reproducible and usable by the existing visualizer.
+
+### Contract decisions
+- **Nodes:** `claim`, `evidence`, and `source`. A source node represents a stored source location and retains its content-addressed document ID and source URI. Evidence retains its exact quote, source passage ID, offsets, page/section, and parent document metadata.
+- **Claim/evidence edges:** derive only from persisted `claim_evidence` rows (`supports`, `contradicts`, `qualifies`, `context`). Preserve extraction run, rationale, and extraction confidence. A contradiction is therefore a claim-to-evidence relation, not an invented claim-to-claim relation.
+- **Assessment:** attach citation integrity and citation-verification records to the relevant claim/evidence relationship. A support/contradiction edge may receive the prominent green/red treatment only when source integrity is `stored_source_match` and a completed verifier verdict agrees. Label this as source-checked, model-assessed—not independently proven. Preserve failed, skipped, missing, conflicting, and unknown states without upgrading them.
+- **Source provenance edges:** connect evidence to its stored source location through persisted citations; retain citation ID, locator, URI, content hash, integrity status, and verification details. Cyan indicates provenance, not support.
+- **No inference:** embedding similarity may inform optional layout only; it never creates research relationships. No claim-pair contradiction edges until CRE persists an explicit, provenance-bearing claim-pair assessment.
+- **Stable identity:** reuse persisted claim, evidence, source-location, and relation IDs. Repeated exports from an unchanged database must preserve IDs and graph semantics.
 
 ## 2. Implement the export command
 - [ ] Add `cre-research export-lattice` that reads the existing research database without modifying it.
