@@ -13,7 +13,10 @@ The public API is intentionally small; see the individual modules for implementa
 from .core_storage import PhaseChangeLattice, KnowledgeNode
 from .ingestion_security import TopologicalGate
 from .interface import AcousticQueryEngine
-from .ingestion import (\n    IngestionBatchResult, IngestionError, IngestionFailure, SourceDocument,\n    TextSpan, ingest_bytes, ingest_file, ingest_many, ingest_url,\n)
+from .ingestion import (
+    IngestionBatchResult, IngestionError, IngestionFailure, SourceDocument,
+    TextSpan, ingest_bytes, ingest_file, ingest_many, ingest_url,
+)
 from .source_store import SQLiteSourceStore
 
 __all__ = [
