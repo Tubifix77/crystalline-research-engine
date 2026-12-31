@@ -148,6 +148,9 @@ def test_synthesis_persists_answer_findings_and_evidence_links(tmp_path):
     assert len(synthesis["evidence"]) == 2
     assert [row["rank"] for row in synthesis["evidence"]] == [1, 2]
     assert [row["alias"] for row in synthesis["evidence"]] == ["E1", "E2"]
+    assert synthesis["evidence"][0]["source_locations"][0]["source_uri"] == "https://example.org/study-a"
+    assert synthesis["evidence"][0]["citations"][0]["verification_status"] == "unverified"
+    assert synthesis["evidence"][0]["claims"][0]["claim_id"] == claims[0].claim_id
     assert [item["finding_type"] for item in synthesis["findings"]] == [
         "agreement", "research_gap"
     ]
