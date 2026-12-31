@@ -34,7 +34,8 @@ def _doi_url(value: object) -> Optional[str]:
         return None
     doi = str(value).strip()
     doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", doi, flags=re.IGNORECASE)
-    doi = doi.removeprefix("doi:")
+    if doi.lower().startswith("doi:"):
+        doi = doi[4:]
     return "https://doi.org/" + doi if doi else None
 
 
@@ -66,10 +67,17 @@ def _format_reference(
 
     if author_text:
         parts = ["%s (%s). *%s*." % (author_text, year, title)]
+        if len(authors) == 1:
+            author_short = authors[0]
+        elif len(authors) == 2:
+            author_short = authors[0] + " & " + authors[1]
+        else:
+            author_short = authors[0] + " et al."
         if venue:
             parts.append("*%s*." % venue)
     else:
         parts = ["*%s* (%s)." % (title, year)]
+        author_short = title
         warnings.append("No author metadata; the source title is used in the author position.")
         if venue:
             parts.append("*%s*." % venue)
@@ -84,7 +92,7 @@ def _format_reference(
         warnings.append("No bibliographic title was found; the extraction title is used.")
     if not authors:
         warnings.append("No author list was found in the stored metadata.")
-    return " ".join(parts), author_text or title, warnings
+    return " ".join(parts), author_short, warnings
 
 
 @dataclass(frozen=True)
