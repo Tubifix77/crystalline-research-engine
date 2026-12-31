@@ -23,7 +23,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
-EXTRACTOR_VERSION = "3"
+EXTRACTOR_VERSION = "4"
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".html", ".htm", ".pdf"}
 
 
@@ -67,7 +67,16 @@ class IngestionError(ValueError):
 class _HTMLTextExtractor(HTMLParser):
     BLOCK_TAGS = {"p", "div", "section", "article", "h1", "h2", "h3", "h4",
                   "h5", "h6", "li", "tr", "blockquote", "br"}
-    IGNORED_TAGS = {"script", "style", "noscript", "svg"}
+    IGNORED_TAGS = {
+        "script", "style", "noscript", "svg", "nav", "header", "footer",
+        "aside", "form", "button", "dialog",
+    }
+    BOILERPLATE_CLASS_TOKENS = {
+        "site-header", "site-footer", "main-nav", "primary-nav", "navigation",
+        "breadcrumb", "breadcrumbs", "cookie", "consent", "share", "social",
+        "advert", "advertisement", "banner", "modal", "popup", "toolbar",
+        "sidebar", "menu", "search",
+    }
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -84,6 +93,16 @@ class _HTMLTextExtractor(HTMLParser):
         if tag == "title":
             self.in_title = True
         attributes = {key.lower(): value for key, value in attrs if value is not None}
+        class_tokens = set((attributes.get("class") or "").casefold().replace("_", "-").split())
+        id_token = (attributes.get("id") or "").casefold().replace("_", "-")
+        is_boilerplate = (
+            "hidden" in attributes
+            or attributes.get("aria-hidden", "").casefold() == "true"
+            or bool(class_tokens.intersection(self.BOILERPLATE_CLASS_TOKENS))
+            or id_token in self.BOILERPLATE_CLASS_TOKENS
+        )
+        if is_boilerplate:
+            self.ignored_depth += 1
         if tag == "meta" and attributes.get("content"):
             key = (attributes.get("name") or attributes.get("property")
                    or attributes.get("http-equiv") or "").strip().lower()
@@ -647,72 +666,3 @@ class IngestionFailure:
     error_type: str
     message: str
 
-
-@dataclass(frozen=True)
-class IngestionBatchResult:
-    """Successful source documents and explicit per-source failures."""
-
-    documents: Tuple[SourceDocument, ...]
-    failures: Tuple[IngestionFailure, ...]
-
-    @property
-    def succeeded(self) -> int:
-        return len(self.documents)
-
-    @property
-    def failed(self) -> int:
-        return len(self.failures)
-
-
-def ingest_many(
-    sources: Iterable[str],
-    metadata: Optional[Dict[str, object]] = None,
-    *,
-    timeout: float = 15.0,
-    max_bytes: int = 20 * 1024 * 1024,
-    max_pages: int = 1000,
-    ocr: bool = False,
-    ocr_language: str = "eng",
-) -> IngestionBatchResult:
-    """Ingest a mix of local paths and HTTP(S) URLs without aborting on one failure.
-
-    The result preserves input order among successful documents and separately
-    records failures. Duplicate content remains content-addressed; persist each
-    successful document to SQLite to retain all of its source locations.
-    """
-    if isinstance(sources, (str, bytes)):
-        raise TypeError("sources must be an iterable of paths or URLs, not a single string")
-
-    documents: List[SourceDocument] = []
-    failures: List[IngestionFailure] = []
-    for source in sources:
-        if not isinstance(source, str) or not source.strip():
-            failures.append(IngestionFailure(
-                source=repr(source), error_type="InvalidSource",
-                message="source must be a non-empty string",
-            ))
-            continue
-        try:
-            if source.lower().startswith(("http://", "https://")):
-                document = ingest_url(
-                    source, metadata=metadata, timeout=timeout, max_bytes=max_bytes,
-                    max_pages=max_pages, ocr=ocr, ocr_language=ocr_language,
-                )
-            else:
-                document = ingest_file(
-                    source, metadata=metadata, ocr=ocr, ocr_language=ocr_language,
-                    max_bytes=max_bytes, max_pages=max_pages
-                )
-        except (IngestionError, OSError, UnicodeError) as error:
-            failures.append(IngestionFailure(
-                source=source,
-                error_type=type(error).__name__,
-                message=str(error),
-            ))
-        else:
-            documents.append(document)
-
-    return IngestionBatchResult(
-        documents=tuple(documents),
-        failures=tuple(failures),
-    )
