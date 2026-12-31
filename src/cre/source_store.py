@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 class SQLiteSourceStore:
@@ -217,6 +217,19 @@ class SQLiteSourceStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_citation_verifications_citation
                     ON citation_verifications(citation_id, checked_at);
+                CREATE TABLE IF NOT EXISTS evidence_embeddings (
+                    evidence_id TEXT NOT NULL REFERENCES evidence_records(evidence_id) ON DELETE CASCADE,
+                    backend TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    semantic INTEGER NOT NULL CHECK(semantic IN (0,1)),
+                    dimension INTEGER NOT NULL CHECK(dimension > 0),
+                    vector BLOB NOT NULL CHECK(length(vector) = dimension * 4),
+                    text_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(evidence_id, backend, model)
+                );
+                CREATE INDEX IF NOT EXISTS idx_evidence_embeddings_model
+                    ON evidence_embeddings(backend, model, semantic);
             """)
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
@@ -244,6 +257,9 @@ class SQLiteSourceStore:
                     db.execute("UPDATE schema_info SET version = 5")
                     version = 5
                 if version == 5:
+                    db.execute("UPDATE schema_info SET version = 6")
+                    version = 6
+                if version == 6:
                     db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
                 elif version != SCHEMA_VERSION:
                     raise RuntimeError("unsupported source-store schema version %s" % version)
@@ -779,3 +795,107 @@ class SQLiteSourceStore:
                 WHERE citation_id = ? ORDER BY checked_at, rowid
             """, (citation_id,)).fetchall()
             return [dict(row) for row in rows]
+
+
+    def list_all_evidence(self):
+        """Return evidence with its exact passage and historical extraction context."""
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT e.*, p.text AS passage_text, p.page_number,
+                       p.paragraph_number, p.section_path_json, p.extraction_id,
+                       p.char_start AS passage_char_start, p.char_end AS passage_char_end,
+                       de.document_id, de.title, de.metadata_json,
+                       d.content_sha256
+                FROM evidence_records e
+                JOIN passages p ON p.span_id = e.span_id
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                JOIN documents d ON d.document_id = de.document_id
+                ORDER BY de.document_id, p.ordinal, e.char_start
+            """).fetchall()
+            return [
+                dict(row,
+                     section_path=json.loads(row["section_path_json"]),
+                     metadata=json.loads(row["metadata_json"]))
+                for row in rows
+            ]
+
+    def list_claims_for_evidence(self, evidence_id: str):
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT c.*, ce.stance, ce.confidence AS evidence_confidence,
+                       ce.rationale AS evidence_rationale, ce.extraction_run_id
+                FROM claim_evidence ce
+                JOIN claims c ON c.claim_id = ce.claim_id
+                WHERE ce.evidence_id = ?
+                ORDER BY c.claim_id
+            """, (evidence_id,)).fetchall()
+            return [
+                dict(row, attributes=json.loads(row["attributes_json"]))
+                for row in rows
+            ]
+
+    def list_citations_for_evidence(self, evidence_id: str):
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT * FROM citations WHERE evidence_id = ?
+                ORDER BY source_uri, style
+            """, (evidence_id,)).fetchall()
+            return [
+                dict(row, locator=json.loads(row["locator_json"]))
+                for row in rows
+            ]
+
+    def save_evidence_embedding(
+        self,
+        evidence_id: str,
+        backend: str,
+        model: str,
+        semantic: bool,
+        dimension: int,
+        vector: bytes,
+        text_sha256: str,
+        created_at: str,
+    ) -> None:
+        if not backend or not model:
+            raise ValueError("embedding backend and model are required")
+        if type(dimension) is not int or dimension <= 0:
+            raise ValueError("embedding dimension must be a positive integer")
+        if len(vector) != dimension * 4:
+            raise ValueError("embedding vector byte length does not match dimension")
+        with self._connection() as db:
+            if db.execute(
+                "SELECT 1 FROM evidence_records WHERE evidence_id = ?", (evidence_id,)
+            ).fetchone() is None:
+                raise ValueError("unknown evidence record: %s" % evidence_id)
+            db.execute("""
+                INSERT INTO evidence_embeddings (
+                    evidence_id, backend, model, semantic, dimension,
+                    vector, text_sha256, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(evidence_id, backend, model) DO UPDATE SET
+                    semantic = excluded.semantic,
+                    dimension = excluded.dimension,
+                    vector = excluded.vector,
+                    text_sha256 = excluded.text_sha256,
+                    created_at = excluded.created_at
+            """, (
+                evidence_id, backend, model, int(bool(semantic)), dimension,
+                vector, text_sha256, created_at,
+            ))
+
+    def list_evidence_embeddings(self, *, backend: Optional[str] = None,
+                                 model: Optional[str] = None):
+        query = "SELECT * FROM evidence_embeddings"
+        conditions = []
+        values = []
+        if backend is not None:
+            conditions.append("backend = ?")
+            values.append(backend)
+        if model is not None:
+            conditions.append("model = ?")
+            values.append(model)
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY evidence_id"
+        with self._connection() as db:
+            return [dict(row) for row in db.execute(query, values).fetchall()]
