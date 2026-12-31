@@ -737,3 +737,28 @@ def test_claim_evidence_record_validation_rejects_invalid_relationships():
             evidence_id="evidence", span_id="span", extraction_run_id="run",
             quote_text="quote", char_start=5, char_end=8,
         )
+
+
+def test_evidence_record_finds_unique_excerpt_offsets():
+    document = ingest_bytes(
+        b"The result was statistically significant.",
+        "file:///result.txt", filename="result.txt",
+    )
+    span = document.spans[0]
+    run = ExtractionRun.create("claim_evidence_extraction", "test")
+    quote = "statistically significant"
+    evidence = EvidenceRecord.from_span(span, run.run_id, quote_text=quote)
+
+    assert document.extracted_text[evidence.char_start:evidence.char_end] == quote
+    assert evidence.char_start == document.extracted_text.index(quote)
+
+
+def test_evidence_record_requires_offsets_for_repeated_excerpt():
+    document = ingest_bytes(
+        b"Same result, same result.",
+        "file:///repeat.txt", filename="repeat.txt",
+    )
+    with pytest.raises(ValueError, match="exactly once"):
+        EvidenceRecord.from_span(
+            document.spans[0], "run", quote_text="Same result"
+        )
