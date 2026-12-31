@@ -17,7 +17,10 @@ class FakeOllamaClient:
         self.calls.append(kwargs)
         if self.error is not None:
             raise self.error
-        return {"message": {"content": json.dumps(self.payloads.pop(0))}}
+        payload = self.payloads.pop(0)
+        if isinstance(payload, BaseException):
+            raise payload
+        return {"message": {"content": json.dumps(payload)}}
 
 
 def _store_document(tmp_path, text):
@@ -236,3 +239,84 @@ def test_ollama_client_receives_configured_request_timeout(monkeypatch):
     extractor._client()
 
     assert captured == {"timeout": 42.5}
+
+
+
+def test_ollama_extraction_resume_skips_completed_and_retries_failed_passages(tmp_path):
+    text = "First research finding is established.\n\nSecond research finding is reported."
+    document, store = _store_document(tmp_path, text)
+    assert len(document.spans) == 2
+
+    initial_client = FakeOllamaClient([
+        {"claims": []},
+        RuntimeError("temporary model failure"),
+    ])
+    extractor = OllamaClaimEvidenceExtractor(
+        "qwen2.5:7b",
+        client=initial_client,
+        model_version="test-build",
+    )
+    initial = extractor.extract_document(store, document.document_id)
+
+    assert initial.passages_processed == 2
+    assert initial.passages_failed == 1
+    assert store.get_extraction_run(initial.run_id)["status"] == "failed"
+    initial_statuses = {
+        item["span_id"]: item["status"]
+        for item in store.list_extraction_run_passages(initial.run_id)
+    }
+    assert list(initial_statuses.values()).count("completed") == 1
+    assert list(initial_statuses.values()).count("failed") == 1
+
+    resume_client = FakeOllamaClient([{"claims": []}])
+    resumer = OllamaClaimEvidenceExtractor(
+        "qwen2.5:7b",
+        client=resume_client,
+        model_version="test-build",
+    )
+    resumed = resumer.extract_document(
+        store,
+        document.document_id,
+        resume_run_id=initial.run_id,
+    )
+
+    assert resumed.run_id == initial.run_id
+    assert resumed.passages_processed == 1
+    assert resumed.passages_failed == 0
+    assert resumed.passages_skipped == 1
+    assert len(resume_client.calls) == 1
+    final_statuses = store.list_extraction_run_passages(initial.run_id)
+    assert len(final_statuses) == 2
+    assert all(item["status"] == "completed" for item in final_statuses)
+    run = store.get_extraction_run(initial.run_id)
+    assert run["status"] == "completed"
+    assert run["model"] == "qwen2.5:7b"
+    assert run["model_version"] == "test-build"
+    assert run["configuration"]["source_extraction_id"] == document.extraction_id
+
+
+def test_ollama_extraction_resume_rejects_changed_model_or_completed_run(tmp_path):
+    document, store = _store_document(tmp_path, "A source passage.")
+    initial = OllamaClaimEvidenceExtractor(
+        "qwen2.5:7b",
+        client=FakeOllamaClient([{"claims": []}]),
+        model_version="test-build",
+    ).extract_document(store, document.document_id)
+
+    import pytest
+    with pytest.raises(Exception, match="model and model version"):
+        OllamaClaimEvidenceExtractor(
+            "gemma2:9b",
+            client=FakeOllamaClient([]),
+            model_version="test-build",
+        ).extract_document(
+            store, document.document_id, resume_run_id=initial.run_id
+        )
+    with pytest.raises(Exception, match="completed extraction runs"):
+        OllamaClaimEvidenceExtractor(
+            "qwen2.5:7b",
+            client=FakeOllamaClient([]),
+            model_version="test-build",
+        ).extract_document(
+            store, document.document_id, resume_run_id=initial.run_id
+        )
