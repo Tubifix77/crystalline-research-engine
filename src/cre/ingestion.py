@@ -12,10 +12,13 @@ from pathlib import Path
 from math import isfinite
 from datetime import datetime, timezone
 from email.message import Message
+from http.client import HTTPConnection, HTTPSConnection
 import ipaddress
 import socket
 from urllib.parse import urlsplit, urlunsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import (
+    HTTPHandler, HTTPSHandler, HTTPRedirectHandler, ProxyHandler, build_opener,
+)
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
@@ -430,12 +433,29 @@ def ingest_file(path: str, metadata: Optional[Dict[str, object]] = None, *,
 
 
 
-def _validate_remote_url(url: str) -> None:
-    """Reject URL schemes, hosts, and addresses unsafe for outbound fetching.
+def _resolve_public_address(host: str, port: int) -> str:
+    """Resolve once at connection time, reject private answers, and return a pinned IP."""
+    host = host.rstrip(".").lower()
+    if host in {"localhost"} or host.endswith((".localhost", ".local", ".internal")):
+        raise IngestionError("local and internal hostnames are not allowed")
+    try:
+        addresses = [ipaddress.ip_address(host.split("%", 1)[0])]
+    except ValueError:
+        try:
+            records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            addresses = list(dict.fromkeys(
+                ipaddress.ip_address(record[4][0].split("%", 1)[0])
+                for record in records
+            ))
+        except (OSError, ValueError) as error:
+            raise IngestionError("source hostname could not be resolved safely") from error
+    if not addresses or any(not address.is_global for address in addresses):
+        raise IngestionError("source URL resolves to a non-public network address")
+    return str(addresses[0])
 
-    This is defense in depth, not a substitute for network-level egress rules:
-    DNS can change between validation and the HTTP client's connection.
-    """
+
+def _validate_remote_url(url: str) -> None:
+    """Reject unsafe URL schemes, hosts, ports, and resolved addresses."""
     try:
         parsed = urlsplit(url)
         scheme = parsed.scheme.lower()
@@ -453,26 +473,49 @@ def _validate_remote_url(url: str) -> None:
     expected_port = 80 if scheme == "http" else 443
     if port not in (None, expected_port):
         raise IngestionError("source URL uses a non-standard port")
-    host = host.rstrip(".").lower()
-    if host in {"localhost"} or host.endswith((".localhost", ".local", ".internal")):
-        raise IngestionError("local and internal hostnames are not allowed")
+    _resolve_public_address(host, expected_port)
 
-    try:
-        addresses = {ipaddress.ip_address(host)}
-    except ValueError:
-        try:
-            records = socket.getaddrinfo(
-                host, expected_port, type=socket.SOCK_STREAM
-            )
-            addresses = {
-                ipaddress.ip_address(record[4][0].split("%", 1)[0])
-                for record in records
-            }
-        except (OSError, ValueError) as error:
-            raise IngestionError("source hostname could not be resolved safely") from error
 
-    if not addresses or any(not address.is_global for address in addresses):
-        raise IngestionError("source URL resolves to a non-public network address")
+class _PinnedHTTPConnection(HTTPConnection):
+    """Connect to a validated IP while retaining the original Host header."""
+
+    def connect(self):
+        address = _resolve_public_address(self.host, self.port)
+        self.sock = socket.create_connection(
+            (address, self.port), self.timeout, self.source_address
+        )
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(HTTPSConnection):
+    """Pin the TCP destination but retain hostname-based TLS SNI and verification."""
+
+    def connect(self):
+        address = _resolve_public_address(self.host, self.port)
+        self.sock = socket.create_connection(
+            (address, self.port), self.timeout, self.source_address
+        )
+        if self._tunnel_host:
+            self._tunnel()
+        self.sock = self._context.wrap_socket(
+            self.sock, server_hostname=self.host
+        )
+
+
+class _PinnedHTTPHandler(HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(_PinnedHTTPConnection, request)
+
+
+class _PinnedHTTPSHandler(HTTPSHandler):
+    def https_open(self, request):
+        return self.do_open(
+            _PinnedHTTPSConnection,
+            request,
+            context=self._context,
+            check_hostname=self._check_hostname,
+        )
 
 
 class _SafeRedirectHandler(HTTPRedirectHandler):
@@ -495,9 +538,9 @@ def ingest_url(
 ) -> SourceDocument:
     """Fetch and ingest a public HTTP(S) PDF, HTML, Markdown, or text URL.
 
-    Redirect destinations are revalidated, response size is bounded, and the
-    original URL is retained as the source location. Deployments processing
-    untrusted URLs should additionally enforce outbound network restrictions.
+    Redirect destinations are revalidated, DNS results are pinned to the socket
+    connection, environment proxies are disabled, and response size is bounded.
+    Deployments should still enforce outbound network restrictions as defense in depth.
     """
     if not isinstance(timeout, (int, float)) or not isfinite(timeout) or timeout <= 0:
         raise IngestionError("timeout must be positive")
@@ -511,7 +554,12 @@ def ingest_url(
         parsed.scheme.lower(), parsed.netloc, parsed.path, parsed.query, ""
     ))
     _validate_remote_url(source_uri)
-    opener = build_opener(_SafeRedirectHandler())
+    opener = build_opener(
+        ProxyHandler({}),
+        _SafeRedirectHandler(),
+        _PinnedHTTPHandler(),
+        _PinnedHTTPSHandler(),
+    )
 
     try:
         with opener.open(source_uri, timeout=timeout) as response:
