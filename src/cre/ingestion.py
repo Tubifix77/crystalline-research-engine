@@ -360,7 +360,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
     else:
         text = _decode_text(raw)
         if "\ufffd" in text:
-            warnings.append("Some bytes were not valid UTF-8 and were replaced during decoding.")
+            warnings.append("Some bytes were not valid in the source text encoding and were replaced during decoding.")
         pages = [(None, text)]
         method = "utf-8"
         media_type = "text/markdown" if suffix in {".md", ".markdown"} else "text/plain"
