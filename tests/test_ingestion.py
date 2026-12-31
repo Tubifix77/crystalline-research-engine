@@ -237,7 +237,7 @@ def test_url_ingestion_rejects_unknown_content_type(monkeypatch):
         ingest_url("https://example.org/download")
 
 
-def test_source_store_migrates_schema_v1_to_v7(tmp_path):
+def test_source_store_migrates_schema_v1_to_v8(tmp_path):
     database = tmp_path / "legacy.sqlite3"
     with sqlite3.connect(str(database)) as db:
         db.execute("CREATE TABLE schema_info (version INTEGER NOT NULL)")
@@ -262,14 +262,14 @@ def test_source_store_migrates_schema_v1_to_v7(tmp_path):
     with sqlite3.connect(str(database)) as db:
         version = db.execute("SELECT version FROM schema_info").fetchone()[0]
         columns = {row[1] for row in db.execute("PRAGMA table_info(source_locations)")}
-    assert version == 7
+    assert version == 8
     assert "metadata_json" in columns
     with sqlite3.connect(str(database)) as db:
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
     assert {"extraction_runs", "claims", "evidence_records", "claim_evidence",
-            "research_methods", "claim_methods", "extraction_run_passages", "citations", "citation_verifications", "evidence_embeddings"}.issubset(tables)
+            "research_methods", "claim_methods", "extraction_run_passages", "citations", "citation_verifications", "evidence_embeddings", "research_syntheses", "synthesis_findings"}.issubset(tables)
 
 
 def test_url_ingestion_rejects_non_finite_timeout():
@@ -764,14 +764,14 @@ def test_evidence_record_requires_offsets_for_repeated_excerpt():
         )
 
 
-def test_source_store_migrates_schema_v2_to_v7(tmp_path):
+def test_source_store_migrates_schema_v2_to_v8(tmp_path):
     database = tmp_path / "version-two.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
         db.execute("UPDATE schema_info SET version = 2")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 7
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 8
 
 
 def test_research_record_foreign_keys_reject_orphan_relationships(tmp_path):
@@ -816,7 +816,7 @@ def test_extraction_run_passage_outputs_and_failures_are_auditable(tmp_path):
     assert rows[0]["raw_response"] == "not-json"
 
 
-def test_source_store_migrates_schema_v4_to_v7(tmp_path):
+def test_source_store_migrates_schema_v4_to_v8(tmp_path):
     database = tmp_path / "version-four.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
@@ -830,7 +830,7 @@ def test_source_store_migrates_schema_v4_to_v7(tmp_path):
     assert {"citations", "citation_verifications", "evidence_embeddings"}.issubset(tables)
 
 
-def test_source_store_migrates_schema_v5_to_v7(tmp_path):
+def test_source_store_migrates_schema_v5_to_v8(tmp_path):
     database = tmp_path / "version-five.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
@@ -844,7 +844,7 @@ def test_source_store_migrates_schema_v5_to_v7(tmp_path):
     assert {"citation_verifications", "evidence_embeddings"}.issubset(tables)
 
 
-def test_source_store_migrates_schema_v6_to_v7(tmp_path):
+def test_source_store_migrates_schema_v6_to_v8(tmp_path):
     database = tmp_path / "version-six.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
@@ -856,3 +856,18 @@ def test_source_store_migrates_schema_v6_to_v7(tmp_path):
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
     assert "evidence_embeddings" in tables
+
+
+def test_source_store_migrates_schema_v7_to_v8(tmp_path):
+    database = tmp_path / "version-seven.sqlite3"
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        db.execute("UPDATE schema_info SET version = 7")
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 8
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+    assert {"research_syntheses", "synthesis_evidence", "synthesis_findings",
+            "synthesis_finding_claims", "synthesis_finding_evidence"}.issubset(tables)
