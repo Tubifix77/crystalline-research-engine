@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 import re
+import math
 from typing import Dict, List, Optional, Tuple
+from uuid import uuid4
 
 
 INTEGRITY_STATUSES = {
@@ -301,3 +303,79 @@ def generate_citations_for_claim(store, claim_id: str, *, style: str = "apa7") -
         warnings=tuple(warnings),
         citation_ids=tuple(citation_ids),
     )
+
+
+VERIFICATION_VERDICTS = {
+    "supports", "contradicts", "qualifies", "insufficient", "unrelated",
+}
+
+
+@dataclass(frozen=True)
+class CitationVerificationRecord:
+    verification_id: str
+    citation_id: str
+    run_id: str
+    method: str
+    provider: str
+    model: str
+    model_version: Optional[str]
+    prompt_version: str
+    status: str
+    verdict: Optional[str]
+    confidence: Optional[float]
+    rationale: Optional[str]
+    raw_response: Optional[str]
+    error: Optional[str]
+    checked_at: str
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        citation_id: str,
+        run_id: str,
+        method: str,
+        provider: str,
+        model: str,
+        model_version: Optional[str],
+        prompt_version: str,
+        status: str,
+        verdict: Optional[str] = None,
+        confidence: Optional[float] = None,
+        rationale: Optional[str] = None,
+        raw_response: Optional[str] = None,
+        error: Optional[str] = None,
+    ) -> "CitationVerificationRecord":
+        if status not in {"completed", "failed", "skipped"}:
+            raise ValueError("unsupported citation verification status")
+        if status == "completed":
+            if verdict not in VERIFICATION_VERDICTS:
+                raise ValueError("unsupported citation support verdict")
+            if (
+                isinstance(confidence, bool)
+                or not isinstance(confidence, (int, float))
+                or not math.isfinite(confidence)
+                or not 0.0 <= confidence <= 1.0
+            ):
+                raise ValueError("completed verification requires confidence between 0 and 1")
+            if not isinstance(rationale, str) or not rationale.strip():
+                raise ValueError("completed verification requires a rationale")
+        elif verdict is not None or confidence is not None:
+            raise ValueError("failed or skipped verification cannot have a verdict")
+        return cls(
+            verification_id=uuid4().hex,
+            citation_id=citation_id,
+            run_id=run_id,
+            method=method,
+            provider=provider,
+            model=model,
+            model_version=model_version,
+            prompt_version=prompt_version,
+            status=status,
+            verdict=verdict,
+            confidence=confidence,
+            rationale=rationale,
+            raw_response=raw_response,
+            error=error,
+            checked_at=datetime.now(timezone.utc).isoformat(),
+        )

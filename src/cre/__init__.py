@@ -19,7 +19,13 @@ from .ingestion import (
 )
 from .source_store import SQLiteSourceStore
 from .claim_extraction import ClaimExtractionError, ExtractionSummary, OllamaClaimEvidenceExtractor
-from .citations import CitationGenerationSummary, CitationRecord, generate_citations_for_claim
+from .citations import (
+    CitationGenerationSummary, CitationRecord, CitationVerificationRecord,
+    generate_citations_for_claim,
+)
+from .citation_verification import (
+    CitationSupportSummary, CitationVerificationError, OllamaCitationSupportVerifier,
+)
 from .research_records import (
     ClaimEvidenceLink, ClaimMethodLink, ClaimRecord, EvidenceRecord,
     ExtractionRun, ResearchMethod,
@@ -52,4 +58,8 @@ __all__ = [
     "CitationRecord",
     "CitationGenerationSummary",
     "generate_citations_for_claim",
+    "CitationVerificationRecord",
+    "CitationSupportSummary",
+    "CitationVerificationError",
+    "OllamaCitationSupportVerifier",
 ]

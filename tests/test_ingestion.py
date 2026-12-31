@@ -237,7 +237,7 @@ def test_url_ingestion_rejects_unknown_content_type(monkeypatch):
         ingest_url("https://example.org/download")
 
 
-def test_source_store_migrates_schema_v1_to_v5(tmp_path):
+def test_source_store_migrates_schema_v1_to_v6(tmp_path):
     database = tmp_path / "legacy.sqlite3"
     with sqlite3.connect(str(database)) as db:
         db.execute("CREATE TABLE schema_info (version INTEGER NOT NULL)")
@@ -262,14 +262,14 @@ def test_source_store_migrates_schema_v1_to_v5(tmp_path):
     with sqlite3.connect(str(database)) as db:
         version = db.execute("SELECT version FROM schema_info").fetchone()[0]
         columns = {row[1] for row in db.execute("PRAGMA table_info(source_locations)")}
-    assert version == 5
+    assert version == 6
     assert "metadata_json" in columns
     with sqlite3.connect(str(database)) as db:
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
     assert {"extraction_runs", "claims", "evidence_records", "claim_evidence",
-            "research_methods", "claim_methods", "extraction_run_passages", "citations"}.issubset(tables)
+            "research_methods", "claim_methods", "extraction_run_passages", "citations", "citation_verifications"}.issubset(tables)
 
 
 def test_url_ingestion_rejects_non_finite_timeout():
@@ -764,14 +764,14 @@ def test_evidence_record_requires_offsets_for_repeated_excerpt():
         )
 
 
-def test_source_store_migrates_schema_v2_to_v5(tmp_path):
+def test_source_store_migrates_schema_v2_to_v6(tmp_path):
     database = tmp_path / "version-two.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
         db.execute("UPDATE schema_info SET version = 2")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 5
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 6
 
 
 def test_research_record_foreign_keys_reject_orphan_relationships(tmp_path):
@@ -816,15 +816,29 @@ def test_extraction_run_passage_outputs_and_failures_are_auditable(tmp_path):
     assert rows[0]["raw_response"] == "not-json"
 
 
-def test_source_store_migrates_schema_v4_to_v5(tmp_path):
+def test_source_store_migrates_schema_v4_to_v6(tmp_path):
     database = tmp_path / "version-four.sqlite3"
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
         db.execute("UPDATE schema_info SET version = 4")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 5
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 6
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
-    assert "citations" in tables
+    assert {"citations", "citation_verifications"}.issubset(tables)
+
+
+def test_source_store_migrates_schema_v5_to_v6(tmp_path):
+    database = tmp_path / "version-five.sqlite3"
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        db.execute("UPDATE schema_info SET version = 5")
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 6
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+    assert "citation_verifications" in tables

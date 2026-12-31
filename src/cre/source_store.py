@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 class SQLiteSourceStore:
@@ -196,6 +196,27 @@ class SQLiteSourceStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_citations_claim ON citations(claim_id);
                 CREATE INDEX IF NOT EXISTS idx_citations_evidence ON citations(evidence_id);
+                CREATE TABLE IF NOT EXISTS citation_verifications (
+                    verification_id TEXT PRIMARY KEY,
+                    citation_id TEXT NOT NULL REFERENCES citations(citation_id),
+                    run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    method TEXT NOT NULL,
+                    provider TEXT,
+                    model TEXT,
+                    model_version TEXT,
+                    prompt_version TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('completed','failed','skipped')),
+                    verdict TEXT CHECK(verdict IS NULL OR verdict IN (
+                        'supports','contradicts','qualifies','insufficient','unrelated'
+                    )),
+                    confidence REAL CHECK(confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)),
+                    rationale TEXT,
+                    raw_response TEXT,
+                    error TEXT,
+                    checked_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_citation_verifications_citation
+                    ON citation_verifications(citation_id, checked_at);
             """)
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
@@ -220,6 +241,9 @@ class SQLiteSourceStore:
                     db.execute("UPDATE schema_info SET version = 4")
                     version = 4
                 if version == 4:
+                    db.execute("UPDATE schema_info SET version = 5")
+                    version = 5
+                if version == 5:
                     db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
                 elif version != SCHEMA_VERSION:
                     raise RuntimeError("unsupported source-store schema version %s" % version)
@@ -714,3 +738,44 @@ class SQLiteSourceStore:
                 dict(row, locator=json.loads(row["locator_json"]))
                 for row in rows
             ]
+
+
+    def save_citation_verification(self, verification) -> str:
+        """Store an auditable verifier result and update the citation's current verdict."""
+        with self._connection() as db:
+            db.execute("""
+                INSERT INTO citation_verifications (
+                    verification_id, citation_id, run_id, method, provider, model,
+                    model_version, prompt_version, status, verdict, confidence,
+                    rationale, raw_response, error, checked_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                verification.verification_id, verification.citation_id,
+                verification.run_id, verification.method, verification.provider,
+                verification.model, verification.model_version,
+                verification.prompt_version, verification.status,
+                verification.verdict, verification.confidence,
+                verification.rationale, verification.raw_response,
+                verification.error, verification.checked_at,
+            ))
+            if verification.status == "completed":
+                citation_status = {
+                    "supports": "supported",
+                    "contradicts": "contradicted",
+                    "qualifies": "qualified",
+                    "insufficient": "insufficient",
+                    "unrelated": "unrelated",
+                }[verification.verdict]
+                db.execute("""
+                    UPDATE citations SET verification_status = ?
+                    WHERE citation_id = ? AND integrity_status = 'stored_source_match'
+                """, (citation_status, verification.citation_id))
+        return verification.verification_id
+
+    def list_citation_verifications(self, citation_id: str):
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT * FROM citation_verifications
+                WHERE citation_id = ? ORDER BY checked_at, rowid
+            """, (citation_id,)).fetchall()
+            return [dict(row) for row in rows]
