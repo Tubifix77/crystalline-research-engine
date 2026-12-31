@@ -213,3 +213,176 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
+def project_local_position_to_viewport(position, width, height):
+    x, y, z = position
+    distance = 34 - z
+    half_height = distance * math.tan(math.radians(48 / 2))
+    aspect = width / height
+    screen_x = width / 2 + x / (half_height * aspect) * width / 2
+    screen_y = height / 2 - y / half_height * height / 2
+    return screen_x, screen_y
+
+
+def test_research_evidence_mode_renders_signed_relationships_and_inspection():
+    page_errors = []
+    console_errors = []
+    research_state = {
+        "schema_version": 1,
+        "graph_type": "research_evidence",
+        "export_metadata": {"corpus_fingerprint": "fixture-corpus"},
+        "nodes": [
+            {
+                "id": "claim:support",
+                "type": "claim",
+                "label": "Claim: treatment reduces mortality",
+                "position": [-6, 0, 0],
+                "metadata": {"claim_id": "support", "origin_span_id": "span-1", "claim_type": "empirical"},
+            },
+            {
+                "id": "evidence:support",
+                "type": "evidence",
+                "label": "The treatment reduced mortality by 12%.",
+                "position": [0, 0, 0],
+                "metadata": {"evidence_id": "support", "span_id": "span-1", "char_start": 8, "char_end": 48, "passage_text": "The treatment reduced mortality by 12%.", "quote_text": "The treatment reduced mortality by 12%."},
+            },
+            {
+                "id": "source:study",
+                "type": "source",
+                "label": "A research study",
+                "position": [6, 0, 0],
+                "metadata": {"source_location_id": "study", "source_uri": "https://example.org/study", "content_sha256": "abc123"},
+            },
+            {
+                "id": "claim:contradiction",
+                "type": "claim",
+                "label": "Claim: treatment reduces adverse events",
+                "position": [0, 6, 0],
+                "metadata": {"claim_id": "contradiction", "origin_span_id": "span-2", "claim_type": "empirical"},
+            },
+            {
+                "id": "evidence:contradiction",
+                "type": "evidence",
+                "label": "The treatment increased adverse events.",
+                "position": [0, 12, 0],
+                "metadata": {"evidence_id": "contradiction", "span_id": "span-2", "char_start": 0, "char_end": 40, "passage_text": "The treatment increased adverse events.", "quote_text": "The treatment increased adverse events."},
+            },
+        ],
+        "edges": [
+            {
+                "id": "relation:support",
+                "source": "claim:support",
+                "target": "evidence:support",
+                "type": "supports",
+                "polarity": "attract",
+                "weight": 1.0,
+                "assessment_state": "source_checked_model_assessed_support",
+                "metadata": {"stance": "supports", "confidence": 0.96, "rationale": "The source passage supports the claim.", "citations": [{"source_uri": "https://example.org/study", "integrity_status": "stored_source_match", "effective_verdict": "supports"}]},
+            },
+            {
+                "id": "citation:support",
+                "source": "evidence:support",
+                "target": "source:study",
+                "type": "provenance",
+                "polarity": "attract",
+                "weight": 0.25,
+                "assessment_state": "source_checked",
+                "metadata": {"source_uri": "https://example.org/study", "integrity_status": "stored_source_match"},
+            },
+            {
+                "id": "relation:contradiction",
+                "source": "claim:contradiction",
+                "target": "evidence:contradiction",
+                "type": "contradicts",
+                "polarity": "repel",
+                "weight": 1.0,
+                "assessment_state": "source_checked_model_assessed_contradiction",
+                "metadata": {"stance": "contradicts", "confidence": 0.93, "rationale": "The source reports the opposite outcome."},
+            },
+        ],
+    }
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
+        )
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+        )
+        page.route(
+            "**/research_lattice.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(research_state),
+            ),
+        )
+        page.goto(BASE_URL, wait_until="domcontentloaded", timeout=45000)
+        page.wait_for_function("window.visualizerReady === true", timeout=30000)
+        page.get_by_role("button", name="Research evidence").click()
+        page.wait_for_function("window.visualizerMode === 'research'", timeout=10000)
+
+        expect(page.locator("#provenance")).to_have_class("research")
+        expect(page.locator("#provenance")).to_contain_text("Research evidence graph")
+        expect(page.locator("#mode-title")).to_have_text("/ Research evidence")
+        expect(page.locator("#node-count")).to_have_text("5")
+        expect(page.locator("#edge-count")).to_have_text("3")
+        expect(page.locator("#topic-count")).to_have_text("3")
+        expect(page.locator("#edge-legend")).to_be_visible()
+
+        snapshot_before = page.evaluate("window.visualizerGraphSnapshot()")
+        edge_colors = {edge["type"]: edge["color"] for edge in snapshot_before["edges"]}
+        assert edge_colors == {
+            "supports": "#22c55e",
+            "provenance": "#06b6d4",
+            "contradicts": "#ef4444",
+        }
+        contradiction = next(edge for edge in snapshot_before["edges"] if edge["type"] == "contradicts")
+        assert contradiction["polarity"] == "repel"
+        assert contradiction["assessment_state"] == "source_checked_model_assessed_contradiction"
+
+        page.wait_for_function("window.visualizerLayoutSteps > 5", timeout=3000)
+        snapshot_after = page.evaluate("window.visualizerGraphSnapshot()")
+        before_nodes = {node["id"]: node["position"] for node in snapshot_before["nodes"]}
+        after_nodes = {node["id"]: node["position"] for node in snapshot_after["nodes"]}
+        before_distance = math.dist(before_nodes["claim:contradiction"], before_nodes["evidence:contradiction"])
+        after_distance = math.dist(after_nodes["claim:contradiction"], after_nodes["evidence:contradiction"])
+        assert after_distance > before_distance + 0.05, "Contradiction edge did not repel its endpoints"
+
+        motion = page.locator("#motion")
+        if motion.get_attribute("aria-pressed") == "true":
+            motion.click()
+            expect(motion).to_have_attribute("aria-pressed", "false")
+        page.get_by_role("button", name="Reset view").click()
+        snapshot = page.evaluate("window.visualizerGraphSnapshot()")
+        nodes = {node["id"]: node["position"] for node in snapshot["nodes"]}
+        edge_midpoint = [
+            (nodes["claim:support"][axis] + nodes["evidence:support"][axis]) / 2
+            for axis in range(3)
+        ]
+        edge_x, edge_y = project_local_position_to_viewport(edge_midpoint, 1440, 900)
+        page.mouse.click(edge_x, edge_y)
+        expect(page.locator("#inspector")).to_be_visible()
+        expect(page.locator("#inspect-title")).to_have_text("supports relationship")
+        expect(page.locator("#inspect-summary")).to_contain_text("source_checked_model_assessed_support")
+        expect(page.locator("#inspect-summary")).to_contain_text("https://example.org/study")
+
+        claim_x, claim_y = project_local_position_to_viewport(nodes["claim:support"], 1440, 900)
+        page.mouse.click(claim_x, claim_y)
+        expect(page.locator("#inspect-title")).to_have_text("Claim: treatment reduces mortality")
+        expect(page.locator("#inspect-summary")).to_contain_text("origin_span_id")
+        page.keyboard.press("Escape")
+        expect(page.locator("#inspector")).to_be_hidden()
+
+        page.get_by_role("button", name="Exploratory").click()
+        page.wait_for_function("window.visualizerMode === 'exploratory'", timeout=10000)
+        expect(page.locator("#node-count")).to_have_text("14")
+        expect(page.locator("#provenance")).to_have_class("semantic")
+        assert not page_errors, "Page errors: " + "; ".join(page_errors)
+        assert not console_errors, "Console errors: " + "; ".join(console_errors)
+        browser.close()
