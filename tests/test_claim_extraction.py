@@ -297,26 +297,32 @@ def test_ollama_extraction_resume_skips_completed_and_retries_failed_passages(tm
 
 def test_ollama_extraction_resume_rejects_changed_model_or_completed_run(tmp_path):
     document, store = _store_document(tmp_path, "A source passage.")
-    initial = OllamaClaimEvidenceExtractor(
+    failed = OllamaClaimEvidenceExtractor(
         "qwen2.5:7b",
-        client=FakeOllamaClient([{"claims": []}]),
+        client=FakeOllamaClient(error=RuntimeError("temporary model failure")),
         model_version="test-build",
     ).extract_document(store, document.document_id)
 
     import pytest
-    with pytest.raises(Exception, match="model and model version"):
+    with pytest.raises(RuntimeError, match="model and model version"):
         OllamaClaimEvidenceExtractor(
             "gemma2:9b",
             client=FakeOllamaClient([]),
             model_version="test-build",
         ).extract_document(
-            store, document.document_id, resume_run_id=initial.run_id
+            store, document.document_id, resume_run_id=failed.run_id
         )
-    with pytest.raises(Exception, match="completed extraction runs"):
+
+    completed = OllamaClaimEvidenceExtractor(
+        "qwen2.5:7b",
+        client=FakeOllamaClient([{"claims": []}]),
+        model_version="test-build",
+    ).extract_document(store, document.document_id)
+    with pytest.raises(RuntimeError, match="completed extraction runs"):
         OllamaClaimEvidenceExtractor(
             "qwen2.5:7b",
             client=FakeOllamaClient([]),
             model_version="test-build",
         ).extract_document(
-            store, document.document_id, resume_run_id=initial.run_id
+            store, document.document_id, resume_run_id=completed.run_id
         )
