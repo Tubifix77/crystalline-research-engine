@@ -28,6 +28,8 @@ The research mode does not infer support or contradiction from embedding similar
 
 ## Requirements and installation
 
+For a Windows PowerShell installation guide, see [INSTALLATION.md](INSTALLATION.md).
+
 - Python 3.8 or newer (as declared in pyproject.toml).
 - An Ollama service and suitable chat/embedding models for the full local research workflow.
 - Internet access in the browser to load Three.js from jsDelivr for the visualizer.

@@ -20,7 +20,7 @@ py -m pip install -e ".[dev,ollama]"
 py -m playwright install chromium
 ~~~
 
-For a non-editable install, use py -m pip install . instead of the editable command. Optional extras are documented in README.md:
+For a non-editable install, use py -m pip install . instead of the editable command. Optional extras are documented in INSTALLATION.md:
 
 - ollama — Ollama Python client for chat and embedding operations.
 - sentence-transformers — alternative local semantic embedding backend.
