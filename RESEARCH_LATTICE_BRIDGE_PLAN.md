@@ -40,10 +40,10 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 - [x] Add visualizer browser tests for both modes, edge styling/repulsion, selection details, and legacy compatibility.
 - [x] Test empty, disconnected, large, and mixed-status graphs; guard against unsafe text/HTML and pathological layouts.
 - [x] Add an end-to-end CLI-to-visualizer smoke test using a small seeded research database.
-- [ ] Run the complete CI suite and fix all regressions.
+- [x] Run the complete CI suite and fix all regressions.
 
 ## 5. Document, review, and close out
-- [ ] Document command syntax, export schema, relationship semantics, visualizer modes, and limitations in README and relevant package/docs files.
+- [x] Document command syntax, export schema, relationship semantics, visualizer modes, and limitations in README and relevant package/docs files.
 - [ ] State explicitly that model assessments are fallible and that visual edges are not independent proof of factual truth.
 - [ ] Review compatibility, performance, accessibility, and export reproducibility.
 - [ ] Merge completed work to `main`, verify post-merge CI, and remove temporary branches.
