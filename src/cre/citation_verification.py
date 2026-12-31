@@ -6,7 +6,10 @@ import json
 import math
 from typing import Dict, List, Optional, Tuple
 
-from .citations import CitationVerificationRecord, VERIFICATION_VERDICTS
+from .citations import (
+    CitationVerificationRecord, VERIFICATION_VERDICTS,
+    generate_citations_for_claim,
+)
 from .research_records import ExtractionRun
 
 
@@ -145,6 +148,7 @@ class OllamaCitationSupportVerifier:
         claim = store.get_claim(claim_id)
         if claim is None:
             raise ValueError("unknown claim: %s" % claim_id)
+        generation = generate_citations_for_claim(store, claim_id)
         citations = store.list_citations_for_claim(claim_id)
         if not citations:
             return CitationSupportSummary(
@@ -152,7 +156,7 @@ class OllamaCitationSupportVerifier:
                 supported_count=0, contradicted_count=0, qualified_count=0,
                 insufficient_count=0, unrelated_count=0, weak_evidence_count=0,
                 failed_count=0, skipped_count=0,
-                warnings=("Claim has no generated citations to verify.",),
+                warnings=tuple(generation.warnings) + ("Claim has no generated citations to verify.",),
                 verification_ids=(),
             )
 
@@ -188,7 +192,7 @@ class OllamaCitationSupportVerifier:
             "insufficient": 0, "unrelated": 0, "weak": 0,
             "failed": 0, "skipped": 0,
         }
-        warnings: List[str] = []
+        warnings: List[str] = list(generation.warnings)
         verification_ids: List[str] = []
 
         def save_status(citation, status, *, verdict=None, confidence=None,
