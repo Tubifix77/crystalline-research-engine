@@ -96,8 +96,9 @@ class SQLiteSourceStore:
             elif row["version"] != SCHEMA_VERSION:
                 raise RuntimeError("unsupported source-store schema version %s" % row["version"])
 
-    def save(self, document: SourceDocument, original_content: bytes) -> str:
+    def save(self, document: SourceDocument, original_content: Optional[bytes] = None) -> str:
         """Atomically save raw bytes, source location, extraction and passage records."""
+        original_content = document.original_content if original_content is None else original_content
         if hashlib.sha256(original_content).hexdigest() != document.content_sha256:
             raise ValueError("original_content does not match document content hash")
         if document.document_id != document.content_sha256:
