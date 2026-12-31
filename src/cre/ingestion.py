@@ -82,6 +82,7 @@ class _HTMLTextExtractor(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts: List[str] = []
         self.ignored_depth = 0
+        self.ignored_elements: List[str] = []
         self.title_parts: List[str] = []
         self.meta: Dict[str, List[str]] = {}
         self.in_title = False
@@ -90,6 +91,7 @@ class _HTMLTextExtractor(HTMLParser):
         tag = tag.lower()
         if tag in self.IGNORED_TAGS:
             self.ignored_depth += 1
+            self.ignored_elements.append(tag)
         if tag == "title":
             self.in_title = True
         attributes = {key.lower(): value for key, value in attrs if value is not None}
@@ -101,8 +103,9 @@ class _HTMLTextExtractor(HTMLParser):
             or bool(class_tokens.intersection(self.BOILERPLATE_CLASS_TOKENS))
             or id_token in self.BOILERPLATE_CLASS_TOKENS
         )
-        if is_boilerplate:
+        if is_boilerplate and tag not in self.IGNORED_TAGS:
             self.ignored_depth += 1
+            self.ignored_elements.append(tag)
         if tag == "meta" and attributes.get("content"):
             key = (attributes.get("name") or attributes.get("property")
                    or attributes.get("http-equiv") or "").strip().lower()
@@ -118,8 +121,11 @@ class _HTMLTextExtractor(HTMLParser):
         tag = tag.lower()
         if tag == "title":
             self.in_title = False
-        if tag in self.IGNORED_TAGS and self.ignored_depth:
-            self.ignored_depth -= 1
+        for index in range(len(self.ignored_elements) - 1, -1, -1):
+            if self.ignored_elements[index] == tag:
+                self.ignored_elements.pop(index)
+                self.ignored_depth -= 1
+                break
         if not self.ignored_depth and tag in self.BLOCK_TAGS:
             self.parts.append("\n")
 
