@@ -1,6 +1,6 @@
 """Terminal demo for the Crystalline Research Engine."""
 
-import numpy as np
+import argparse\n\nimport numpy as np
 
 from cre.core_storage import KnowledgeNode, PhaseChangeLattice
 from cre.embedding import embed_sentences
@@ -32,7 +32,7 @@ ABSTRACTS = {
 }
 
 
-def main():
+def main(argv=None):
     print("=" * 70)
     print("Crystalline Research Engine — Research Lattice Demo")
     print("=" * 70)
@@ -45,7 +45,7 @@ def main():
     texts = [abstract for _, abstract in documents]
 
     print(f"\nEmbedding {len(texts)} research abstracts...")
-    embeddings = embed_sentences(texts)
+    embeddings = embed(texts)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise RuntimeError(
             f"Embedding backend returned {embeddings.shape}; "
@@ -74,7 +74,7 @@ def main():
 
     query_text = "quantum computing and error correction"
     print(f"\nQuerying: {query_text!r}")
-    query_embedding = embed_sentences([query_text])[0]
+    query_embedding = embed([query_text])[0]
     results = AcousticQueryEngine(lattice).strike_query(
         query_embedding,
         np.zeros(3),
