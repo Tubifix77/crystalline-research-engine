@@ -108,6 +108,7 @@ def test_pdf_extraction_records_page_numbers_and_unextractable_pages():
     assert document.extraction_method == "pypdf"
     assert document.extraction_status == "partial"
     assert any("Page 1" in warning for warning in document.warnings)
+    assert any("OCR is disabled" in warning for warning in document.warnings)
 
 
 def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch):
@@ -397,3 +398,66 @@ def test_pdf_sections_abstract_and_references_keep_page_and_passage_links(monkey
     assert all(reference["page_number"] == 1 for reference in references)
     assert all(reference["span_id"] in {span.span_id for span in reference_spans}
                for reference in references)
+
+
+
+def test_pdf_ocr_recovers_text_from_scanned_page(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    calls = []
+
+    def fake_ocr(raw, page_index, language):
+        calls.append((page_index, language))
+        return "Recognized scanned text."
+
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", fake_ocr)
+    document = ingest_bytes(
+        buffer.getvalue(), "file:///scanned.pdf", filename="scanned.pdf",
+        ocr=True, ocr_language="deu",
+    )
+
+    assert "Recognized scanned text." in document.extracted_text
+    assert document.extraction_method == "pypdf+pytesseract"
+    assert document.extraction_status == "complete"
+    assert calls == [(0, "deu")]
+    assert document.spans[0].page_number == 1
+
+
+def test_pdf_ocr_dependency_or_runtime_failure_is_explicit(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+
+    def unavailable(*args):
+        raise IngestionError('OCR requires the optional extra: pip install ".[ocr]"')
+
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", unavailable)
+    with pytest.raises(IngestionError, match="optional extra"):
+        ingest_bytes(
+            buffer.getvalue(), "file:///scanned.pdf", filename="scanned.pdf", ocr=True
+        )
+
+
+def test_url_ingestion_passes_ocr_option_to_pdf_extraction(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    response = FakeResponse(
+        buffer.getvalue(), content_type="application/pdf",
+        final_url="https://example.org/scanned.pdf",
+    )
+    opener = FakeOpener(response)
+    calls = []
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page",
+                        lambda raw, page_index, language: calls.append(language) or "OCR from URL")
+
+    document = ingest_url("https://example.org/scanned.pdf", ocr=True, ocr_language="eng")
+
+    assert "OCR from URL" in document.extracted_text
+    assert calls == ["eng"]
