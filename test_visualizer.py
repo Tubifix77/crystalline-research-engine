@@ -491,6 +491,8 @@ def research_visualizer_edge_cases_browser_check():
         page.wait_for_function("window.visualizerMode === 'research'")
         expect(page.locator("#node-count")).to_have_text("120")
         expect(page.locator("#edge-count")).to_have_text("119")
+        if motion.get_attribute("title") != "Disabled by your reduced-motion preference" and motion.get_attribute("aria-pressed") == "false":
+            motion.click()
         page.wait_for_function("window.visualizerLayoutSteps > 0", timeout=3000)
 
         # Invalid coordinates are rejected without destroying the active exploratory graph.
