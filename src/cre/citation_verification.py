@@ -341,7 +341,6 @@ class OllamaCitationSupportVerifier:
                     error="; ".join(passage_errors) if passage_errors else None,
                 )
                 if passage_errors:
-                    counts["failed"] += 0
                     warnings.extend(passage_errors)
             except Exception as error:
                 message = "passage %s: %s" % (span_id, error)
