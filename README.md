@@ -72,10 +72,10 @@ The visualizer fetches `lattice_state.json`, so use an HTTP server rather than o
 
 ### Research source ingestion API
 
-The ingestion layer is separate from embeddings and the visualization lattice. It accepts local PDF, HTML, Markdown, and plain-text files, plus public HTTP/HTTPS URLs serving those formats. URL fetching validates destinations and redirects, rejects non-public IP ranges and non-standard ports, applies a timeout, and caps response size. PDF extraction uses pypdf and preserves page numbers. Scanned-PDF OCR is not yet implemented. Markdown passages retain heading paths. Every document is identified by its raw-content SHA-256, and every passage has a stable ID plus zero-based, end-exclusive character offsets into the stored extracted text.
+The ingestion layer is separate from embeddings and the visualization lattice. It accepts local PDF, HTML, Markdown, and plain-text files, plus public HTTP/HTTPS URLs serving those formats. `ingest_many` handles mixed path/URL batches, keeps successes in input order, and reports per-source failures without discarding successful imports. URL fetching validates destinations and redirects, rejects non-public IP ranges and non-standard ports, applies a timeout, and caps response size. PDF extraction uses pypdf and preserves page numbers. Scanned-PDF OCR is not yet implemented. Markdown passages retain heading paths. Every document is identified by its raw-content SHA-256, and every passage has a stable ID plus zero-based, end-exclusive character offsets into the stored extracted text.
 
 ```python
-from cre import SQLiteSourceStore, ingest_file, ingest_url
+from cre import SQLiteSourceStore, ingest_file, ingest_many, ingest_url
 
 source_path = "papers/example.pdf"
 document = ingest_file(source_path)
@@ -85,6 +85,13 @@ store.save(document)
 # URLs are fetched with redirect validation and a bounded response size.
 remote = ingest_url("https://example.org/research-paper.pdf")
 store.save(remote)
+
+# Batch import continues when an individual source fails.
+batch = ingest_many(["papers/another-study.pdf", "https://example.org/study.html"])
+for item in batch.documents:
+    store.save(item)
+for failure in batch.failures:
+    print(failure.source, failure.error_type, failure.message)
 
 for passage in store.list_passages(document.document_id):
     print(passage["span_id"], passage["page_number"], passage["text"])

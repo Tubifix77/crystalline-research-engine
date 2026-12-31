@@ -16,7 +16,7 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, build_opener
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
@@ -416,4 +416,77 @@ def ingest_url(
         source_uri=source_uri,
         filename=filename,
         metadata=source_metadata,
+    )
+
+
+
+@dataclass(frozen=True)
+class IngestionFailure:
+    """A per-source failure from a batch import; other sources may still succeed."""
+
+    source: str
+    error_type: str
+    message: str
+
+
+@dataclass(frozen=True)
+class IngestionBatchResult:
+    """Successful source documents and explicit per-source failures."""
+
+    documents: Tuple[SourceDocument, ...]
+    failures: Tuple[IngestionFailure, ...]
+
+    @property
+    def succeeded(self) -> int:
+        return len(self.documents)
+
+    @property
+    def failed(self) -> int:
+        return len(self.failures)
+
+
+def ingest_many(
+    sources: Iterable[str],
+    metadata: Optional[Dict[str, object]] = None,
+    *,
+    timeout: float = 15.0,
+    max_bytes: int = 20 * 1024 * 1024,
+) -> IngestionBatchResult:
+    """Ingest a mix of local paths and HTTP(S) URLs without aborting on one failure.
+
+    The result preserves input order among successful documents and separately
+    records failures. Duplicate content remains content-addressed; persist each
+    successful document to SQLite to retain all of its source locations.
+    """
+    if isinstance(sources, (str, bytes)):
+        raise TypeError("sources must be an iterable of paths or URLs, not a single string")
+
+    documents: List[SourceDocument] = []
+    failures: List[IngestionFailure] = []
+    for source in sources:
+        if not isinstance(source, str) or not source.strip():
+            failures.append(IngestionFailure(
+                source=repr(source), error_type="InvalidSource",
+                message="source must be a non-empty string",
+            ))
+            continue
+        try:
+            if source.lower().startswith(("http://", "https://")):
+                document = ingest_url(
+                    source, metadata=metadata, timeout=timeout, max_bytes=max_bytes
+                )
+            else:
+                document = ingest_file(source, metadata=metadata)
+        except (IngestionError, OSError) as error:
+            failures.append(IngestionFailure(
+                source=source,
+                error_type=type(error).__name__,
+                message=str(error),
+            ))
+        else:
+            documents.append(document)
+
+    return IngestionBatchResult(
+        documents=tuple(documents),
+        failures=tuple(failures),
     )
