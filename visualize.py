@@ -48,7 +48,7 @@ def project_embeddings_to_3d(embeddings):
     return positions
 
 
-def build_lattice(documents):
+def build_lattice(documents, *, allow_random_fallback=False):
     """Build a lattice and place nodes using PCA of their semantic embeddings."""
     documents = list(documents)
     if not documents:
@@ -59,7 +59,7 @@ def build_lattice(documents):
     except ValueError:
         raise ValueError("each document must be an (id, topic, abstract) tuple") from None
 
-    embeddings = np.asarray(embed_sentences(list(abstracts)), dtype=float)
+    embedding_options = {\"allow_random_fallback\": True} if allow_random_fallback else {}\n    embeddings = np.asarray(\n        embed_sentences(list(abstracts), **embedding_options), dtype=float\n    )
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise ValueError(
             f"embedding backend returned {embeddings.shape}; "
@@ -130,7 +130,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     print("Building PhaseChangeLattice with the available embedding backend...")
-    lattice = build_lattice(DOCUMENTS)
+    lattice = build_lattice(\n        DOCUMENTS, allow_random_fallback=args.allow_random_fallback\n    )
     save_lattice_state(lattice, args.output)
 
 
