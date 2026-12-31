@@ -187,3 +187,19 @@ def test_cli_lists_workspace_syntheses_and_reports_missing_ids(tmp_path, capsys)
     assert main(["--db", database, "show", "missing-synthesis"]) == 1
     error = json.loads(capsys.readouterr().err)
     assert error["error"] == "ValueError"
+
+
+
+def test_cli_supports_workspace_integrity_check_and_backup(tmp_path, capsys):
+    database = str(tmp_path / "workspace.sqlite3")
+    backup = str(tmp_path / "backup" / "workspace.sqlite3")
+
+    assert main(["--db", database, "check"]) == 0
+    check = json.loads(capsys.readouterr().out)
+    assert check["integrity_ok"] is True
+    assert check["foreign_key_violations"] == []
+
+    assert main(["--db", database, "backup", "--output", backup]) == 0
+    backup_result = json.loads(capsys.readouterr().out)
+    assert backup_result["backup_path"] == backup
+    assert (tmp_path / "backup" / "workspace.sqlite3").is_file()
