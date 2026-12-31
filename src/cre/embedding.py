@@ -67,12 +67,13 @@ def embed_sentences(
             values = transformer.encode(
                 sentence_list, convert_to_numpy=True, show_progress_bar=False
             )
-            return _normalize_rows(values, len(sentence_list))
         except Exception as error:
             warnings.warn(
                 f"Sentence Transformers failed; trying Ollama: {error}",
                 RuntimeWarning, stacklevel=2,
             )
+        else:
+            return _normalize_rows(values, len(sentence_list))
 
     try:
         import ollama
