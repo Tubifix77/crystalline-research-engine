@@ -60,11 +60,11 @@ def main():
         expect(page.locator("#node-count")).to_have_text(str(expected_nodes))
         expect(page.locator("#edge-count")).to_have_text(str(expected_edges))
         expect(page.locator("#topic-count")).to_have_text(str(expected_topics))
-        # The checked-in sample predates provenance metadata, so never imply it is semantic.
+        # The checked-in sample is generated with semantic embeddings and records its provenance.
         expect(page.locator("#provenance")).to_have_text(
-            "Embedding provenance unknown · legacy or unlabelled export"
+            "Semantic embeddings · ollama / nomic-embed-text"
         )
-        expect(page.locator("#provenance")).to_have_class("unknown")
+        expect(page.locator("#provenance")).to_have_class("semantic")
         expect(page.locator("#loading")).to_have_class("done")
         assert page.locator("#loading").evaluate(
             "(el) => getComputedStyle(el).pointerEvents === 'none'"
@@ -145,7 +145,26 @@ def main():
             motion.click()
             expect(motion).to_have_attribute("aria-pressed", "true")
 
-        # Verify the two explicit provenance states, not only the legacy/unknown state.
+        # A legacy export without schema or provenance metadata must remain explicitly unknown.
+        legacy_state = dict(lattice_state)
+        legacy_state.pop("schema_version", None)
+        legacy_state.pop("embedding_provenance", None)
+        page.route(
+            "**/lattice_state.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(legacy_state),
+            ),
+        )
+        page.evaluate("window.visualizerReady = false")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("window.visualizerReady === true")
+        expect(page.locator("#provenance")).to_have_class("unknown")
+        expect(page.locator("#provenance")).to_have_text(
+            "Embedding provenance unknown · legacy or unlabelled export"
+        )
+
+        # Verify the explicit semantic and non-semantic provenance states as well.
         semantic_state = dict(lattice_state)
         semantic_state["embedding_provenance"] = {
             "backend": "ollama", "model": "nomic-embed-text", "semantic": True
