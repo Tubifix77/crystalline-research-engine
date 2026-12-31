@@ -4,8 +4,18 @@
 
 ## 1. Research document ingestion
 - [ ] Ingest papers and other research sources (PDFs, URLs, and documents).
+  - [x] Local PDF, HTML, Markdown, and plain-text ingestion API.
+  - [ ] Safe HTTP/HTTPS URL ingestion with redirect, timeout, and response-size controls.
+  - [ ] Batch ingestion and repeatable source discovery/import.
 - [ ] Extract usable text, metadata, sections, references, and stable source locations (page/section/paragraph).
+  - [x] Stable content-hash document IDs and stable passage IDs.
+  - [x] Exact extracted-text offsets, PDF page numbers, and Markdown heading paths.
+  - [x] Original bytes stored separately from versioned extraction outputs and passages.
+  - [ ] Bibliographic metadata and structured reference extraction (DOI, authors, title, venue, date, abstract, references).
+  - [ ] OCR pathway and explicit quality reporting for scanned/image-only PDFs.
 - [ ] Handle malformed, scanned, duplicate, and unsupported documents explicitly rather than silently losing content.
+  - [x] Explicit unsupported-format errors, extraction warnings, and content-based duplicate handling.
+  - [ ] Resource limits, robust malformed-file handling, and security review for untrusted inputs.
 
 ## 2. Claims and evidence representation
 - [ ] Extract atomic claims and supporting or opposing evidence.
