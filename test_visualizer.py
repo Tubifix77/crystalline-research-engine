@@ -145,6 +145,46 @@ def main():
             motion.click()
             expect(motion).to_have_attribute("aria-pressed", "true")
 
+        # Verify the two explicit provenance states, not only the legacy/unknown state.
+        semantic_state = dict(lattice_state)
+        semantic_state["embedding_provenance"] = {
+            "backend": "ollama", "model": "nomic-embed-text", "semantic": True
+        }
+        page.route(
+            "**/lattice_state.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(semantic_state),
+            ),
+        )
+        page.evaluate("window.visualizerReady = false")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("window.visualizerReady === true")
+        expect(page.locator("#provenance")).to_have_class("semantic")
+        expect(page.locator("#provenance")).to_contain_text(
+            "Semantic embeddings · ollama / nomic-embed-text"
+        )
+
+        demo_state = dict(lattice_state)
+        demo_state["embedding_provenance"] = {
+            "backend": "random-fallback", "model": None, "semantic": False
+        }
+        page.unroute("**/lattice_state.json")
+        page.route(
+            "**/lattice_state.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(demo_state),
+            ),
+        )
+        page.evaluate("window.visualizerReady = false")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("window.visualizerReady === true")
+        expect(page.locator("#provenance")).to_have_class("nonsemantic")
+        expect(page.locator("#provenance")).to_contain_text(
+            "NON-SEMANTIC DEMO · random-fallback"
+        )
+
         assert not page_errors, "Page errors: " + "; ".join(page_errors)
         assert not console_errors, "Console errors: " + "; ".join(console_errors)
         browser.close()
