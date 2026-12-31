@@ -20,9 +20,9 @@
   - [x] Scanned pages can be OCRed explicitly; unrecognized pages remain marked partial rather than silently treated as readable.
 
 ## 2. Claims and evidence representation
-- [ ] Extract atomic claims and supporting or opposing evidence.
+- [x] Extract atomic claims and supporting or opposing evidence.
   - [x] Define typed claim, evidence excerpt, research-method, relationship, and extraction-run records with deterministic IDs within each run.
-  - [ ] Add model-backed extraction from source passages with exact quoted evidence and explicit support/contradiction/qualification labels.
+  - [x] Add model-backed extraction from source passages with exact quoted evidence and explicit support/contradiction/qualification labels; retain raw model output and per-passage failures.
 - [x] Store sources, claims, evidence passages, methods, and relationships as distinct, linked records.
   - [x] Add SQLite v3 tables, foreign keys, typed relationship constraints, and v1/v2 migrations.
 - [x] Preserve exact passage locations so every claim can be traced back to its source.
