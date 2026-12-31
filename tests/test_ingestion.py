@@ -62,7 +62,7 @@ def test_local_file_ingestion_and_sqlite_round_trip(tmp_path):
     document = ingest_file(str(source))
 
     store = SQLiteSourceStore(str(tmp_path / "research.sqlite3"))
-    store.save(document, raw)
+    store.save(document)
     # Re-ingesting identical content from a second location adds a location,
     # not a duplicate document or a second set of passage IDs.
     second = ingest_bytes(raw, "https://example.org/paper.md", filename="paper.md")
