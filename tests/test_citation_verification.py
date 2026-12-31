@@ -96,7 +96,7 @@ def test_support_verifier_updates_citation_and_retains_model_provenance(tmp_path
     assert claim.text in client.calls[0]["messages"][1]["content"]
 
     citation = store.list_citations_for_claim(claim.claim_id)[0]
-    assert citation["verification_status"] == "supports"
+    assert citation["verification_status"] == "supported"
     verification = store.list_citation_verifications(citation["citation_id"])[0]
     assert verification["status"] == "completed"
     assert verification["verdict"] == "supports"
@@ -134,7 +134,7 @@ def test_verifier_exposes_contradictory_and_weak_evidence(tmp_path):
     assert summary.weak_evidence_count == 1
     assert any("low-confidence" in warning for warning in summary.warnings)
     citation = store.list_citations_for_claim(claim.claim_id)[0]
-    assert citation["verification_status"] == "qualifies"
+    assert citation["verification_status"] == "qualified"
 
 
 def test_verifier_groups_multiple_excerpts_from_one_passage(tmp_path):
@@ -264,4 +264,4 @@ def test_verifier_surfaces_contradictory_evidence(tmp_path):
     assert summary.contradicted_count == 1
     assert any("contradict" in warning for warning in summary.warnings)
     citation = store.list_citations_for_claim(claim.claim_id)[0]
-    assert citation["verification_status"] == "contradicts"
+    assert citation["verification_status"] == "contradicted"
