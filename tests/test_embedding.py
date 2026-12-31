@@ -79,7 +79,7 @@ def test_invalid_backend_shape_is_not_hidden_by_random_fallback(monkeypatch):
 
 def test_invalid_ollama_shape_is_not_hidden_by_retry(monkeypatch):
     def malformed_embed(model, input):
-        return {"embeddings": [[1.0, 2.0]]}
+        return {"embeddings": [[1.0, 2.0], [3.0, 4.0]]}
 
     monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
     monkeypatch.setitem(
