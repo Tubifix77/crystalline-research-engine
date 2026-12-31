@@ -588,3 +588,21 @@ def test_pdf_ocr_adapter_uses_pdfium_and_tesseract(monkeypatch):
 
     assert ingestion._ocr_pdf_page(b"pdf bytes", 0, "eng") == "Recognized by Tesseract: eng"
     assert closed == ["image", "bitmap", "page", "pdf"]
+
+
+def test_ocr_attempt_with_no_text_is_preserved_in_provenance(monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", lambda *args: "")
+
+    document = ingest_bytes(
+        buffer.getvalue(), "file:///unreadable-scan.pdf",
+        filename="unreadable-scan.pdf", ocr=True,
+    )
+
+    assert document.extraction_method == "pypdf+pytesseract[eng]"
+    assert document.metadata["ocr"]["text_recovered"] is False
+    assert document.metadata["page_extraction"][0]["status"] == "no_text_after_ocr"
+    assert document.extraction_status == "partial"
