@@ -62,7 +62,7 @@ python -m http.server 8000
 # Open http://localhost:8000/visualizer.html
 ```
 
-The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
+The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access. Each generated export includes an `embedding_provenance` object (`provider`, `model`, `semantic`, and `status`). Treat exports with `semantic: false` as toy data, not research relationships.
 
 ### Option 2: Full Demo
 
