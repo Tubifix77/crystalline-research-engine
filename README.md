@@ -134,6 +134,7 @@ save_lattice_state(lattice, "lattice_state.json")
 - **`retrieval.py`** - Provenance-aware semantic evidence index and retrieval
 - **`synthesis.py`** - Evidence-linked research synthesis and structured findings
 - **`assistant.py` / `research_cli.py`** - End-to-end workflow API and local CLI
+- **`evaluation.py`** - Retrieval, citation-integrity, and synthesis-traceability metrics
 - **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
 - **`interface.py`** - Radial semantic-query scoring over lattice nodes
@@ -176,6 +177,7 @@ crystalline-research-engine/
 │   ├── synthesis.py         # Evidence-grounded synthesis
 │   ├── assistant.py         # End-to-end research workflow
 │   ├── research_cli.py      # cre-research CLI
+│   ├── evaluation.py        # Retrieval/citation/synthesis evaluation
 │   ├── core_storage.py      # Lattice data models
 │   ├── embedding.py         # Concept embeddings
 │   ├── interface.py         # HTML integration
