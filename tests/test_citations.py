@@ -146,3 +146,28 @@ def test_claim_without_linked_evidence_does_not_get_an_invented_citation(tmp_pat
     assert summary.citations_created == 0
     assert summary.citation_ids == ()
     assert any("no linked evidence" in warning for warning in summary.warnings)
+
+
+def test_local_source_citation_uses_stored_filename_when_no_public_url_exists(tmp_path):
+    document = ingest_bytes(
+        b"The study reported a measurable effect.",
+        "file:///research/notes.txt", filename="notes.txt",
+    )
+    store = SQLiteSourceStore(str(tmp_path / "local-citation.sqlite3"))
+    store.save(document)
+    span = document.spans[0]
+    run = ExtractionRun.create("claim_evidence_extraction", "test")
+    store.save_extraction_run(run)
+    claim = ClaimRecord.from_text("The study reported an effect.", span.span_id, run.run_id)
+    evidence = EvidenceRecord.from_span(span, run.run_id)
+    store.save_claim(claim)
+    store.save_evidence(evidence)
+    store.link_claim_evidence(ClaimEvidenceLink.create(
+        claim.claim_id, evidence.evidence_id, run.run_id, stance="supports"
+    ))
+
+    generate_citations_for_claim(store, claim.claim_id)
+    citation = store.list_citations_for_claim(claim.claim_id)[0]
+
+    assert "[Local source: notes.txt]" in citation["reference_entry"]
+    assert citation["source_uri"] == "file:///research/notes.txt"
