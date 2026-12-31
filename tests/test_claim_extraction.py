@@ -218,3 +218,21 @@ def test_ollama_extractor_rejects_non_positive_request_timeout():
     import pytest
     with pytest.raises(ValueError, match="request_timeout"):
         OllamaClaimEvidenceExtractor("qwen2.5:7b", request_timeout=0)
+
+
+def test_ollama_client_receives_configured_request_timeout(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    captured = {}
+
+    def fake_client(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setitem(sys.modules, "ollama", SimpleNamespace(Client=fake_client))
+    extractor = OllamaClaimEvidenceExtractor("qwen2.5:7b", request_timeout=42.5)
+
+    extractor._client()
+
+    assert captured == {"timeout": 42.5}
