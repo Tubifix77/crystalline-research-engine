@@ -76,6 +76,8 @@ class ResearchAssistant:
         model_version: Optional[str] = None,
         max_passage_chars: int = 12000,
         extraction_id: Optional[str] = None,
+        request_timeout: float = 180.0,
+        progress_callback=None,
     ):
         if self.store.get_document(document_id) is None:
             raise ValueError("unknown source document: %s" % document_id)
@@ -84,6 +86,8 @@ class ResearchAssistant:
             client=self.claim_client,
             model_version=model_version,
             max_passage_chars=max_passage_chars,
+            request_timeout=request_timeout,
+            progress_callback=progress_callback,
         )
         extraction = extractor.extract_document(
             self.store, document_id, extraction_id=extraction_id
@@ -177,6 +181,8 @@ class ResearchAssistant:
         max_bytes: int = 20 * 1024 * 1024,
         max_pages: int = 1000,
         ocr_language: str = "eng",
+        model_timeout: float = 180.0,
+        progress_callback=None,
     ):
         ingestion = self.ingest_sources(
             sources, ocr=ocr, timeout=timeout, max_bytes=max_bytes,
@@ -197,6 +203,8 @@ class ResearchAssistant:
                 extraction = self.extract_document(
                     document_id, extraction_model,
                     model_version=extraction_model_version,
+                    request_timeout=model_timeout,
+                    progress_callback=progress_callback,
                 )
             except Exception as error:
                 extractions.append({
