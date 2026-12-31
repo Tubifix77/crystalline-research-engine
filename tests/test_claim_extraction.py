@@ -292,7 +292,7 @@ def test_ollama_extraction_resume_skips_completed_and_retries_failed_passages(tm
     assert run["status"] == "completed"
     assert run["model"] == "qwen2.5:7b"
     assert run["model_version"] == "test-build"
-    assert run["configuration"]["source_extraction_id"] == document.extraction_id
+    assert run["configuration"]["source_extraction_id"] == store.list_passages(document.document_id)[0]["extraction_id"]
 
 
 def test_ollama_extraction_resume_rejects_changed_model_or_completed_run(tmp_path):
