@@ -232,6 +232,7 @@
       let visible=0;
       nodeRecords.forEach(n=>{const on=matches(n);n.mesh.visible=on;n.labelSprite.visible=on&&showLabels;if(on)visible++;});
       edgeRecords.forEach(e=>{e.line.visible=showEdges&&e.a.mesh.visible&&e.b.mesh.visible;});
+      if(selectedEdge&&(!selectedEdge.a.mesh.visible||!selectedEdge.b.mesh.visible))setSelection(null);
       $('empty').style.display=visible?'none':'block';
       $('node-count').textContent=visible;
       if(selected&&!matches(selected))setSelection(null);
@@ -249,7 +250,12 @@
         btn.append(dot,label,total);btn.addEventListener('click',()=>{activeTopic=active?'*':name;applyFilters();});list.append(btn);
       };
       add('All domains',nodeRecords.length,{css:'#9eafff'},activeTopic==='*');
-      topics.forEach(topic=>add(topic,counts.get(topic),colorInfo(topic),activeTopic===topic));
+      topics.forEach(topic=>{
+        const info=currentMode==='research'
+          ? (Object.values(researchPalette).find(item=>item.name===topic)||{css:'#9eafff'})
+          : colorInfo(topic);
+        add(topic,counts.get(topic),info,activeTopic===topic);
+      });
     }
     function renderEmbeddingProvenance(provenance){
       const badge=$('provenance');
@@ -354,13 +360,18 @@
       const hits=raycaster.intersectObjects(nodeRecords.filter(n=>n.mesh.visible).map(n=>n.mesh),false);
       if(hits.length){
         const record=nodeRecords[hits[0].object.userData.recordIndex];setSelection(record);
-        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color,record);
+        const info=currentMode==='research'?(researchPalette[record.type]||colorInfo(record.topic)):colorInfo(record.topic);
+        showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),info.color,record);
       }else{
-        const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(plane,new THREE.Vector3());
+        const edgeHits=raycaster.intersectObjects(edgeRecords.filter(e=>e.line.visible).map(e=>e.line),false);
+        if(edgeHits.length){const edge=edgeRecords[edgeHits[0].object.userData.edgeIndex];setEdgeSelection(edge);return;}
+        const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(raycaster.ray,new THREE.Vector3());
         if(point)showRipple(point);setSelection(null);
       }
     }
     function bind(){
+      $('mode-exploratory').addEventListener('click',()=>switchMode('exploratory'));
+      $('mode-research').addEventListener('click',()=>switchMode('research'));
       $('search').addEventListener('input',e=>{query=e.target.value.trim();applyFilters();});
       $('clear-filter').addEventListener('click',()=>{activeTopic='*';query='';$('search').value='';applyFilters();});
       $('reset').addEventListener('click',()=>{camera.position.set(0,0,34);camera.lookAt(0,0,0);root.rotation.set(0,0,0);setSelection(null);});
@@ -368,7 +379,7 @@
       $('labels').addEventListener('click',e=>{showLabels=!showLabels;e.currentTarget.setAttribute('aria-pressed',String(showLabels));e.currentTarget.textContent=showLabels?'Labels':'Labels off';applyFilters();});
       $('motion').addEventListener('click',e=>{animateLattice=reducedMotion?false:!animateLattice;e.currentTarget.setAttribute('aria-pressed',String(animateLattice));e.currentTarget.textContent=animateLattice?'Motion on':'Motion off';});
       if(reducedMotion){$('motion').setAttribute('aria-pressed','false');$('motion').textContent='Motion off';$('motion').title='Disabled by your reduced-motion preference';}
-      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record)showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),colorInfo(record.topic).color,record);});
+      $('shock').addEventListener('click',()=>{const record=selected||nodeRecords[Math.floor(Math.random()*nodeRecords.length)];if(record){const info=currentMode==='research'?(researchPalette[record.type]||colorInfo(record.topic)):colorInfo(record.topic);showRipple(record.mesh.getWorldPosition(new THREE.Vector3()),info.color,record);}});
       renderer.domElement.addEventListener('pointerdown',event=>{if(event.target.closest('button,input'))return;dragStart={x:event.clientX,y:event.clientY};dragMoved=false;renderer.domElement.setPointerCapture(event.pointerId);});
       renderer.domElement.addEventListener('pointermove',event=>{if(!dragStart)return;const dx=event.clientX-dragStart.x,dy=event.clientY-dragStart.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;if(dragMoved){root.rotation.y+=dx*.006;root.rotation.x=clamp(root.rotation.x+dy*.006,-1.25,1.25);}dragStart={x:event.clientX,y:event.clientY};});
       renderer.domElement.addEventListener('pointerup',event=>{if(!dragStart)return;if(!dragMoved)selectFromPointer(event);dragStart=null;});
