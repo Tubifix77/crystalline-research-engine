@@ -27,12 +27,12 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 - [x] Fail clearly on missing databases, unsupported database schemas, malformed stored JSON, and output/database collisions; preserve incomplete provenance as unassessed and never fabricate links.
 
 ## 3. Add a research-evidence visualizer mode
-- [ ] Preserve the current exploratory embedding-similarity mode unchanged.
-- [ ] Add a distinct research-evidence mode that loads the new export format.
-- [ ] Render claim, evidence, and source nodes distinctly.
-- [ ] Render support/citation relationships with documented colours and direction; render explicit contradictions as red repulsive edges.
-- [ ] Ensure repulsion affects layout only and does not imply stronger evidential certainty.
-- [ ] Make node/edge selection expose the underlying claim, passage, source, citation, assessment status, and provenance.
+- [x] Preserve the current exploratory embedding-similarity mode unchanged.
+- [x] Add a distinct research-evidence mode that loads the new export format.
+- [x] Render claim, evidence, and source nodes distinctly.
+- [x] Render support/citation relationships with documented colours and direction; render explicit contradictions as red repulsive edges.
+- [x] Ensure repulsion affects layout only and does not imply stronger evidential certainty.
+- [x] Make node/edge selection expose the underlying claim, passage, source, citation, assessment status, and provenance.
 
 ## 4. Validate graph semantics and behaviour
 - [ ] Add exporter unit tests for stable IDs, deterministic output, provenance, filtering, and malformed/incomplete records.
