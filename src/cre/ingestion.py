@@ -112,7 +112,7 @@ class _HTMLTextExtractor(HTMLParser):
 def _decode_text(raw: bytes) -> str:
     """Decode text with explicit, recorded replacement rather than silent loss."""
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16")
+        return raw.decode("utf-16", errors="replace")
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -642,7 +642,7 @@ def ingest_many(
                     source, metadata=metadata, ocr=ocr, ocr_language=ocr_language,
                     max_bytes=max_bytes, max_pages=max_pages
                 )
-        except (IngestionError, OSError) as error:
+        except (IngestionError, OSError, UnicodeError) as error:
             failures.append(IngestionFailure(
                 source=source,
                 error_type=type(error).__name__,
