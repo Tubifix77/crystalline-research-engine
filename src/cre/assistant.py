@@ -1,0 +1,234 @@
+"""High-level research workflow composed from the source-grounded CRE modules."""
+from __future__ import annotations
+
+from dataclasses import asdict, is_dataclass
+from typing import Optional
+
+from .citation_verification import OllamaCitationSupportVerifier
+from .citations import generate_citations_for_claim
+from .claim_extraction import OllamaClaimEvidenceExtractor
+from .ingestion import ingest_many
+from .retrieval import ResearchRetriever
+from .source_store import SQLiteSourceStore
+from .synthesis import ResearchSynthesisEngine
+
+
+class ResearchAssistant:
+    """Orchestrate ingestion, extraction, citations, verification, retrieval, and synthesis."""
+
+    def __init__(
+        self,
+        database_path: str,
+        *,
+        embedder=None,
+        claim_client=None,
+        verifier_client=None,
+        synthesis_client=None,
+    ) -> None:
+        self.store = SQLiteSourceStore(database_path)
+        self.embedder = embedder
+        self.claim_client = claim_client
+        self.verifier_client = verifier_client
+        self.synthesis_client = synthesis_client
+
+    def ingest_sources(
+        self,
+        sources,
+        *,
+        metadata=None,
+        timeout: float = 15.0,
+        max_bytes: int = 20 * 1024 * 1024,
+        max_pages: int = 1000,
+        ocr: bool = False,
+        ocr_language: str = "eng",
+    ):
+        batch = ingest_many(
+            sources,
+            metadata=metadata,
+            timeout=timeout,
+            max_bytes=max_bytes,
+            max_pages=max_pages,
+            ocr=ocr,
+            ocr_language=ocr_language,
+        )
+        documents = []
+        for document in batch.documents:
+            self.store.save(document)
+            documents.append({
+                "document_id": document.document_id,
+                "title": document.title,
+                "source_uri": document.source_uri,
+                "media_type": document.media_type,
+                "span_count": len(document.spans),
+                "extraction_status": document.extraction_status,
+                "warnings": list(document.warnings),
+            })
+        return {
+            "documents": documents,
+            "failures": [asdict(failure) for failure in batch.failures],
+        }
+
+    def extract_document(
+        self,
+        document_id: str,
+        model: str,
+        *,
+        model_version: Optional[str] = None,
+        max_passage_chars: int = 12000,
+        extraction_id: Optional[str] = None,
+    ):
+        if self.store.get_document(document_id) is None:
+            raise ValueError("unknown source document: %s" % document_id)
+        extractor = OllamaClaimEvidenceExtractor(
+            model,
+            client=self.claim_client,
+            model_version=model_version,
+            max_passage_chars=max_passage_chars,
+        )
+        extraction = extractor.extract_document(
+            self.store, document_id, extraction_id=extraction_id
+        )
+        claims = self.store.list_claims_for_document(document_id)
+        citation_summaries = [
+            generate_citations_for_claim(self.store, claim["claim_id"])
+            for claim in claims
+        ]
+        return {
+            "extraction": asdict(extraction),
+            "claims": claims,
+            "citation_summaries": [asdict(summary) for summary in citation_summaries],
+        }
+
+    def verify_document(
+        self,
+        document_id: str,
+        model: str,
+        *,
+        model_version: Optional[str] = None,
+    ):
+        claims = self.store.list_claims_for_document(document_id)
+        verifier = OllamaCitationSupportVerifier(
+            model,
+            client=self.verifier_client,
+            model_version=model_version,
+        )
+        return [
+            asdict(verifier.verify_claim_citations(self.store, claim["claim_id"]))
+            for claim in claims
+        ]
+
+    def build_index(self):
+        return asdict(
+            ResearchRetriever(self.store, embedder=self.embedder).build_index()
+        )
+
+    def ask(
+        self,
+        query: str,
+        model: str,
+        *,
+        top_k: int = 10,
+        min_score: float = 0.0,
+        model_version: Optional[str] = None,
+        max_context_chars: int = 60000,
+    ):
+        retriever = ResearchRetriever(self.store, embedder=self.embedder)
+        engine = ResearchSynthesisEngine(
+            retriever,
+            model,
+            client=self.synthesis_client,
+            model_version=model_version,
+            max_context_chars=max_context_chars,
+        )
+        return engine.synthesize(query, top_k=top_k, min_score=min_score)
+
+    def inspect_evidence(self, evidence_id: str):
+        for evidence in self.store.list_all_evidence():
+            if evidence["evidence_id"] == evidence_id:
+                return {
+                    "evidence": evidence,
+                    "claims": self.store.list_claims_for_evidence(evidence_id),
+                    "citations": self.store.list_citations_for_evidence(evidence_id),
+                    "source_locations": self.store.list_sources(evidence["document_id"]),
+                }
+        return None
+
+    def inspect_synthesis(self, synthesis_id: str):
+        return self.store.get_research_synthesis(synthesis_id)
+
+    def list_syntheses(self, limit: int = 20):
+        return self.store.list_research_syntheses(limit=limit)
+
+    def run_workflow(
+        self,
+        sources,
+        query: str,
+        *,
+        extraction_model: str,
+        synthesis_model: str,
+        verification_model: Optional[str] = None,
+        extraction_model_version: Optional[str] = None,
+        verification_model_version: Optional[str] = None,
+        synthesis_model_version: Optional[str] = None,
+        top_k: int = 10,
+        min_score: float = 0.0,
+        ocr: bool = False,
+    ):
+        ingestion = self.ingest_sources(sources, ocr=ocr)
+        if not ingestion["documents"]:
+            return {
+                "status": "insufficient_evidence",
+                "ingestion": ingestion,
+                "message": "No sources could be ingested; no synthesis was attempted.",
+            }
+
+        extractions = []
+        verifications = []
+        for document in ingestion["documents"]:
+            document_id = document["document_id"]
+            try:
+                extraction = self.extract_document(
+                    document_id, extraction_model,
+                    model_version=extraction_model_version,
+                )
+                extractions.append({
+                    "document_id": document_id,
+                    "result": extraction,
+                })
+                if verification_model:
+                    verifications.append({
+                        "document_id": document_id,
+                        "results": self.verify_document(
+                            document_id, verification_model,
+                            model_version=verification_model_version,
+                        ),
+                    })
+            except Exception as error:
+                extractions.append({
+                    "document_id": document_id,
+                    "error": "%s: %s" % (type(error).__name__, error),
+                })
+
+        index = self.build_index()
+        if index["evidence_indexed"] == 0:
+            return {
+                "status": "insufficient_evidence",
+                "ingestion": ingestion,
+                "extractions": extractions,
+                "verifications": verifications,
+                "index": index,
+                "message": "No claim-linked evidence was extracted; no synthesis was attempted.",
+            }
+
+        synthesis = self.ask(
+            query, synthesis_model, top_k=top_k, min_score=min_score,
+            model_version=synthesis_model_version,
+        )
+        return {
+            "status": synthesis["status"],
+            "ingestion": ingestion,
+            "extractions": extractions,
+            "verifications": verifications,
+            "index": index,
+            "synthesis": synthesis,
+        }
