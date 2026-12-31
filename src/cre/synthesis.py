@@ -248,6 +248,7 @@ class ResearchSynthesisEngine:
                 raise ValueError("finding confidence must be between 0 and 1")
             findings.append({
                 "finding_id": uuid4().hex,
+                "ordinal": index,
                 "finding_type": finding_type,
                 "summary": summary.strip(),
                 "claim_ids": claim_ids,
