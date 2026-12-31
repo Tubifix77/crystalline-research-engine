@@ -84,12 +84,13 @@ def embed_sentences(
         for model in ("nomic-embed-text", "all-minilm"):
             try:
                 response = ollama.embed(model=model, input=sentence_list)
-                return _normalize_rows(response["embeddings"], len(sentence_list))
             except Exception as error:
                 warnings.warn(
                     f"Ollama model {model!r} unavailable; trying next backend: {error}",
                     RuntimeWarning, stacklevel=2,
                 )
+            else:
+                return _normalize_rows(response["embeddings"], len(sentence_list))
 
     if allow_random_fallback:
         warnings.warn(
