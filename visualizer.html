@@ -504,6 +504,7 @@
         currentMode=mode;buildGraph(data);updateModeButtons();
       }catch(error){
         currentMode=previousMode;updateModeButtons();
+        $('mode-title').textContent=previousMode==='research'?'/ Research evidence':'/ Explorer';
         const badge=$('provenance');badge.className='unknown';
         badge.textContent=mode==='research'?'Research export unavailable · run cre-research export-lattice':'Exploratory export unavailable';
         badge.title=error.message;
