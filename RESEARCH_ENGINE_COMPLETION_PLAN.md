@@ -21,8 +21,12 @@
 
 ## 2. Claims and evidence representation
 - [ ] Extract atomic claims and supporting or opposing evidence.
-- [ ] Store sources, claims, evidence passages, methods, and relationships as distinct, linked records.
-- [ ] Preserve exact passage locations so every claim can be traced back to its source.
+  - [x] Define typed claim, evidence excerpt, research-method, relationship, and extraction-run records with deterministic IDs within each run.
+  - [ ] Add model-backed extraction from source passages with exact quoted evidence and explicit support/contradiction/qualification labels.
+- [x] Store sources, claims, evidence passages, methods, and relationships as distinct, linked records.
+  - [x] Add SQLite v3 tables, foreign keys, typed relationship constraints, and v1/v2 migrations.
+- [x] Preserve exact passage locations so every claim can be traced back to its source.
+  - [x] Claims and methods link to origin passage IDs; evidence excerpts are validated against exact source-text offsets and passage IDs.
 
 ## 3. Source and citation verification
 - [ ] Generate citations from stored source passages, never invented references.
