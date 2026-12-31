@@ -299,12 +299,14 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                 raise IngestionError("PDF exceeds the configured page limit")
             pages = []
             page_diagnostics = []
+            ocr_attempted = False
             ocr_used = False
             for index, page in enumerate(reader.pages):
                 text = page.extract_text() or ""
                 if text.strip():
                     page_status = "native_text"
                 elif ocr:
+                    ocr_attempted = True
                     text = _ocr_pdf_page(raw, index, ocr_language) or ""
                     if text.strip():
                         ocr_used = True
@@ -333,12 +335,13 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                     title = pdf_info["title"]
                 if pdf_info:
                     doc_metadata["pdf_info"] = dict(pdf_info)
-            method = ("pypdf+pytesseract[%s]" % ocr_language) if ocr_used else "pypdf"
-            if ocr_used:
+            method = ("pypdf+pytesseract[%s]" % ocr_language) if ocr_attempted else "pypdf"
+            if ocr_attempted:
                 doc_metadata["ocr"] = {
                     "engine": "tesseract",
                     "language": ocr_language,
                     "render_scale": 2,
+                    "text_recovered": ocr_used,
                 }
         except IngestionError:
             raise
