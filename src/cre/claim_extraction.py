@@ -122,6 +122,8 @@ class OllamaClaimEvidenceExtractor:
         model_version: Optional[str] = None,
         temperature: float = 0.0,
         max_passage_chars: int = 12000,
+        request_timeout: float = 180.0,
+        progress_callback=None,
     ) -> None:
         if not isinstance(model, str) or not model.strip():
             raise ValueError("an explicit Ollama chat model name is required")
@@ -131,6 +133,10 @@ class OllamaClaimEvidenceExtractor:
             raise ValueError("temperature must be between 0 and 2")
         if type(max_passage_chars) is not int or max_passage_chars <= 0:
             raise ValueError("max_passage_chars must be a positive integer")
+        if isinstance(request_timeout, bool) or not isinstance(request_timeout, (int, float)) or not math.isfinite(request_timeout) or request_timeout <= 0:
+            raise ValueError("request_timeout must be a positive finite number of seconds")
+        self.request_timeout = float(request_timeout)
+        self.progress_callback = progress_callback
         self.model = model.strip()
         self.client = client
         self.model_version = model_version
@@ -146,7 +152,7 @@ class OllamaClaimEvidenceExtractor:
             raise ClaimExtractionError(
                 'Ollama extraction requires the optional dependency: pip install ".[ollama]"'
             ) from error
-        return ollama.Client()
+        return ollama.Client(timeout=self.request_timeout)
 
     def _prompt(self, passage: Dict[str, object]) -> str:
         schema = {
@@ -223,6 +229,7 @@ class OllamaClaimEvidenceExtractor:
             configuration={
                 "temperature": self.temperature,
                 "max_passage_chars": self.max_passage_chars,
+                "request_timeout_seconds": self.request_timeout,
                 "offset_unit": "unicode_code_points",
                 "source_extraction_id": extraction_id or passages[0]["extraction_id"],
             },
@@ -233,8 +240,16 @@ class OllamaClaimEvidenceExtractor:
         warnings: List[str] = []
         failures: List[str] = []
 
-        for passage in passages:
+        total_passages = len(passages)
+        for passage_index, passage in enumerate(passages, start=1):
             span_id = str(passage["span_id"])
+            def report(status, message=None):
+                if self.progress_callback is not None:
+                    self.progress_callback({
+                        "status": status, "document_id": document_id,
+                        "passage_index": passage_index, "passage_total": total_passages,
+                        "span_id": span_id, "message": message,
+                    })
             text = str(passage["text"])
             if len(text) > self.max_passage_chars:
                 message = (
@@ -246,12 +261,14 @@ class OllamaClaimEvidenceExtractor:
                 )
                 skipped += 1
                 failures.append(message)
+                report("skipped", message)
                 continue
 
             raw_response = None
             passage_errors: List[str] = []
             try:
                 store.save_extraction_run_passage(run.run_id, span_id, "pending")
+                report("started")
                 raw_response = self._chat(client, passage)
                 payload = json.loads(raw_response)
                 if not isinstance(payload, dict) or not isinstance(payload.get("claims"), list):
@@ -387,6 +404,7 @@ class OllamaClaimEvidenceExtractor:
                 store.save_extraction_run_passage(
                     run.run_id, span_id, "completed", raw_response=raw_response
                 )
+                report("completed")
             except Exception as error:
                 message = "passage %s: %s" % (span_id, error)
                 store.save_extraction_run_passage(
@@ -395,7 +413,16 @@ class OllamaClaimEvidenceExtractor:
                 )
                 failures.append(message)
                 failed += 1
+                report("failed", message)
+                timed_out = type(error).__name__ in {
+                    "Timeout", "ReadTimeout", "ConnectTimeout", "WriteTimeout", "PoolTimeout"
+                }
             processed += 1
+            if "timed_out" in locals() and timed_out:
+                failures.append(
+                    "Extraction stopped after the Ollama request timeout; remaining passages were not attempted."
+                )
+                break
 
         run_status = "failed" if failures else "completed"
         store.update_extraction_run(
