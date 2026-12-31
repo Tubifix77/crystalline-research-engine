@@ -183,7 +183,7 @@ class SQLiteSourceStore:
                     source_uri TEXT NOT NULL,
                     content_sha256 TEXT NOT NULL,
                     integrity_status TEXT NOT NULL CHECK(integrity_status IN (
-                        'verified_source','source_missing','source_location_missing',
+                        'stored_source_match','source_missing','source_location_missing',
                         'source_hash_mismatch','passage_missing','quote_mismatch'
                     )),
                     verification_status TEXT NOT NULL DEFAULT 'unverified' CHECK(verification_status IN (
