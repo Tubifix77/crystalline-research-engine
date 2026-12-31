@@ -814,6 +814,7 @@ class SQLiteSourceStore:
             """).fetchall()
             return [
                 dict(row,
+                     attributes=json.loads(row["attributes_json"]),
                      section_path=json.loads(row["section_path_json"]),
                      metadata=json.loads(row["metadata_json"]))
                 for row in rows
