@@ -1,4 +1,5 @@
 import hashlib
+import sqlite3
 
 import pytest
 from io import BytesIO
@@ -62,10 +63,13 @@ def test_local_file_ingestion_and_sqlite_round_trip(tmp_path):
     document = ingest_file(str(source))
 
     store = SQLiteSourceStore(str(tmp_path / "research.sqlite3"))
-    store.save(document, raw)
+    store.save(document)
     # Re-ingesting identical content from a second location adds a location,
     # not a duplicate document or a second set of passage IDs.
-    second = ingest_bytes(raw, "https://example.org/paper.md", filename="paper.md")
+    second = ingest_bytes(
+        raw, "https://example.org/paper.md", filename="paper.md",
+        metadata={"source_type": "url", "retrieved_at": "2026-12-31T00:00:00+00:00"},
+    )
     store.save(second, raw)
 
     stored = store.get_document(document.document_id)
@@ -73,7 +77,11 @@ def test_local_file_ingestion_and_sqlite_round_trip(tmp_path):
     assert stored["content_sha256"] == hashlib.sha256(raw).hexdigest()
     assert stored["extracted_text"] == document.extracted_text
     assert len(store.list_passages(document.document_id)) == len(document.spans)
-    assert len(store.list_sources(document.document_id)) == 2
+    sources = store.list_sources(document.document_id)
+    assert len(sources) == 2
+    web_source = next(item for item in sources if item["source_uri"].startswith("https://"))
+    assert web_source["metadata"]["source_type"] == "url"
+    assert web_source["metadata"]["retrieved_at"] == "2026-12-31T00:00:00+00:00"
 
     passage = store.list_passages(document.document_id)[0]
     assert document.extracted_text[passage["char_start"]:passage["char_end"]] == passage["text"]
@@ -118,3 +126,138 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     assert len(store.list_extractions(first.document_id)) == 2
     assert len(store.list_passages(first.document_id, first_extraction)) == 1
     assert len(store.list_passages(first.document_id, second_extraction)) == 1
+
+from email.message import Message
+from urllib.request import Request
+
+import pytest
+
+import cre.ingestion as ingestion
+from cre.ingestion import IngestionError, ingest_url
+
+
+class FakeResponse:
+    def __init__(self, body, content_type="text/html", final_url="https://example.org/paper"):
+        self.body = body
+        self.status = 200
+        self.headers = Message()
+        self.headers["Content-Type"] = content_type
+        self.headers["Content-Length"] = str(len(body))
+        self.final_url = final_url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def geturl(self):
+        return self.final_url
+
+    def read(self, size=-1):
+        return self.body[:size]
+
+
+class FakeOpener:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def open(self, url, timeout):
+        self.calls.append((url, timeout))
+        return self.response
+
+
+def test_remote_url_validation_rejects_private_and_non_http_targets():
+    with pytest.raises(IngestionError, match="non-public"):
+        ingestion._validate_remote_url("http://127.0.0.1/")
+    with pytest.raises(IngestionError, match="only HTTP"):
+        ingestion._validate_remote_url("file:///etc/passwd")
+    with pytest.raises(IngestionError, match="non-standard port"):
+        ingestion._validate_remote_url("https://example.com:8443/paper")
+
+
+def test_remote_url_validation_accepts_public_ip_literal():
+    ingestion._validate_remote_url("https://8.8.8.8/paper.pdf")
+
+
+def test_redirect_handler_rejects_private_destination():
+    handler = ingestion._SafeRedirectHandler()
+    request = Request("https://example.com/start")
+    with pytest.raises(IngestionError, match="non-public"):
+        handler.redirect_request(
+            request, None, 302, "Found", Message(), "http://127.0.0.1/private"
+        )
+
+
+def test_url_ingestion_records_original_and_final_url(monkeypatch):
+    body = b"<html><head><title>Remote study</title></head><body><p>Evidence.</p></body></html>"
+    response = FakeResponse(body, final_url="https://cdn.example.org/paper")
+    opener = FakeOpener(response)
+    validated = []
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: validated.append(value))
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+
+    document = ingest_url("https://example.org/paper#abstract", timeout=7)
+
+    assert opener.calls == [("https://example.org/paper", 7)]
+    assert validated == ["https://example.org/paper", "https://cdn.example.org/paper"]
+    assert document.source_uri == "https://example.org/paper"
+    assert document.title == "Remote study"
+    assert document.metadata["source_type"] == "url"
+    assert document.metadata["final_url"] == "https://cdn.example.org/paper"
+    assert document.metadata["http_status"] == 200
+
+
+def test_url_ingestion_enforces_response_size_limit(monkeypatch):
+    response = FakeResponse(b"12345", content_type="text/plain")
+    opener = FakeOpener(response)
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_url("https://example.org/paper.txt", max_bytes=4)
+
+
+def test_url_ingestion_rejects_unknown_content_type(monkeypatch):
+    response = FakeResponse(b"binary", content_type="application/octet-stream")
+    opener = FakeOpener(response)
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+
+    with pytest.raises(IngestionError, match="unsupported URL content type"):
+        ingest_url("https://example.org/download")
+
+
+def test_source_store_migrates_schema_v1_to_v2(tmp_path):
+    database = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(str(database)) as db:
+        db.execute("CREATE TABLE schema_info (version INTEGER NOT NULL)")
+        db.execute("INSERT INTO schema_info(version) VALUES (1)")
+        db.execute("""
+            CREATE TABLE documents (
+                document_id TEXT PRIMARY KEY,
+                content_sha256 TEXT NOT NULL,
+                original_content BLOB NOT NULL
+            )
+        """)
+        db.execute("""
+            CREATE TABLE source_locations (
+                source_location_id TEXT PRIMARY KEY,
+                document_id TEXT NOT NULL REFERENCES documents(document_id),
+                source_uri TEXT NOT NULL,
+                UNIQUE(document_id, source_uri)
+            )
+        """)
+
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        version = db.execute("SELECT version FROM schema_info").fetchone()[0]
+        columns = {row[1] for row in db.execute("PRAGMA table_info(source_locations)")}
+    assert version == 2
+    assert "metadata_json" in columns
+
+
+def test_url_ingestion_rejects_non_finite_timeout():
+    with pytest.raises(IngestionError, match="timeout must be positive"):
+        ingest_url("https://example.org/paper.txt", timeout=float("inf"))

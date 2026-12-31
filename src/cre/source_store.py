@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class SQLiteSourceStore:
@@ -56,6 +56,7 @@ class SQLiteSourceStore:
                     source_location_id TEXT PRIMARY KEY,
                     document_id TEXT NOT NULL REFERENCES documents(document_id),
                     source_uri TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
                     UNIQUE(document_id, source_uri)
                 );
                 CREATE TABLE IF NOT EXISTS document_extractions (
@@ -93,11 +94,17 @@ class SQLiteSourceStore:
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
                 db.execute("INSERT INTO schema_info(version) VALUES (?)", (SCHEMA_VERSION,))
+            elif row["version"] == 1:
+                db.execute(
+                    "ALTER TABLE source_locations ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
+                db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
             elif row["version"] != SCHEMA_VERSION:
                 raise RuntimeError("unsupported source-store schema version %s" % row["version"])
 
-    def save(self, document: SourceDocument, original_content: bytes) -> str:
+    def save(self, document: SourceDocument, original_content: Optional[bytes] = None) -> str:
         """Atomically save raw bytes, source location, extraction and passage records."""
+        original_content = document.original_content if original_content is None else original_content
         if hashlib.sha256(original_content).hexdigest() != document.content_sha256:
             raise ValueError("original_content does not match document content hash")
         if document.document_id != document.content_sha256:
@@ -108,7 +115,7 @@ class SQLiteSourceStore:
             + document.extraction_method
         ).encode("utf-8")).hexdigest()
 
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("""
                 INSERT OR IGNORE INTO documents
                 (document_id, content_sha256, original_content) VALUES (?, ?, ?)
@@ -118,8 +125,14 @@ class SQLiteSourceStore:
             ).hexdigest()
             db.execute("""
                 INSERT OR IGNORE INTO source_locations
-                (source_location_id, document_id, source_uri) VALUES (?, ?, ?)
-            """, (location_id, document.document_id, document.source_uri))
+                (source_location_id, document_id, source_uri, metadata_json)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(document_id, source_uri)
+                DO UPDATE SET metadata_json = excluded.metadata_json
+            """, (
+                location_id, document.document_id, document.source_uri,
+                json.dumps(document.metadata, sort_keys=True),
+            ))
             db.execute("""
                 INSERT OR IGNORE INTO document_extractions (
                     extraction_id, document_id, media_type, title, metadata_json,
@@ -148,7 +161,7 @@ class SQLiteSourceStore:
 
     def get_document(self, document_id: str):
         """Return raw source bytes and the latest saved extraction, or None."""
-        with self._connect() as db:
+        with self._connection() as db:
             row = db.execute("""
                 SELECT d.document_id, d.content_sha256, d.original_content,
                        e.extraction_id, e.media_type, e.title, e.metadata_json,
@@ -170,7 +183,7 @@ class SQLiteSourceStore:
 
     def list_extractions(self, document_id: str):
         """List parser versions/methods, preserving historical extraction records."""
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute("""
                 SELECT extraction_id, extractor_version, extraction_method,
                        extraction_status
@@ -183,7 +196,7 @@ class SQLiteSourceStore:
 
         If extraction_id is omitted, the most recently saved extraction is used.
         """
-        with self._connect() as db:
+        with self._connection() as db:
             if extraction_id is None:
                 row = db.execute("""
                     SELECT extraction_id FROM document_extractions
@@ -202,9 +215,12 @@ class SQLiteSourceStore:
 
     def list_sources(self, document_id: str):
         """Return all known source locations for a content-addressed document."""
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute("""
-                SELECT source_location_id, source_uri
+                SELECT source_location_id, source_uri, metadata_json
                 FROM source_locations WHERE document_id = ? ORDER BY source_uri
             """, (document_id,)).fetchall()
-            return [dict(row) for row in rows]
+            return [
+                dict(row, metadata=json.loads(row["metadata_json"]))
+                for row in rows
+            ]

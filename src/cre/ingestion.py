@@ -5,10 +5,17 @@ nodes. Those are downstream projections of immutable source documents and spans.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
+from math import isfinite
+from datetime import datetime, timezone
+from email.message import Message
+import ipaddress
+import socket
+from urllib.parse import urlsplit, urlunsplit
+from urllib.request import HTTPRedirectHandler, build_opener
 from typing import Dict, List, Optional, Sequence, Tuple
 import re
 
@@ -41,6 +48,7 @@ class SourceDocument:
     media_type: str
     title: str
     metadata: Dict[str, object]
+    original_content: bytes = field(repr=False, compare=False)
     extracted_text: str
     spans: Tuple[TextSpan, ...]
     extraction_status: str
@@ -235,6 +243,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         media_type=media_type,
         title=title,
         metadata=doc_metadata,
+        original_content=raw,
         extracted_text=extracted_text,
         spans=spans,
         extraction_status="partial" if warnings else "complete",
@@ -254,4 +263,157 @@ def ingest_file(path: str, metadata: Optional[Dict[str, object]] = None) -> Sour
         source_uri=file_path.as_uri(),
         filename=file_path.name,
         metadata=metadata,
+    )
+
+
+
+def _validate_remote_url(url: str) -> None:
+    """Reject URL schemes, hosts, and addresses unsafe for outbound fetching.
+
+    This is defense in depth, not a substitute for network-level egress rules:
+    DNS can change between validation and the HTTP client's connection.
+    """
+    try:
+        parsed = urlsplit(url)
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"}:
+            raise IngestionError("only HTTP and HTTPS source URLs are supported")
+        if parsed.username is not None or parsed.password is not None:
+            raise IngestionError("credentials embedded in source URLs are not supported")
+        host = parsed.hostname
+        if not host:
+            raise IngestionError("source URL must include a hostname")
+        port = parsed.port
+    except ValueError as error:
+        raise IngestionError("invalid source URL: %s" % error) from error
+
+    expected_port = 80 if scheme == "http" else 443
+    if port not in (None, expected_port):
+        raise IngestionError("source URL uses a non-standard port")
+    host = host.rstrip(".").lower()
+    if host in {"localhost"} or host.endswith((".localhost", ".local", ".internal")):
+        raise IngestionError("local and internal hostnames are not allowed")
+
+    try:
+        addresses = {ipaddress.ip_address(host)}
+    except ValueError:
+        try:
+            records = socket.getaddrinfo(
+                host, expected_port, type=socket.SOCK_STREAM
+            )
+            addresses = {
+                ipaddress.ip_address(record[4][0].split("%", 1)[0])
+                for record in records
+            }
+        except (OSError, ValueError) as error:
+            raise IngestionError("source hostname could not be resolved safely") from error
+
+    if not addresses or any(not address.is_global for address in addresses):
+        raise IngestionError("source URL resolves to a non-public network address")
+
+
+class _SafeRedirectHandler(HTTPRedirectHandler):
+    """Apply the same outbound URL checks to every redirect destination."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_remote_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def ingest_url(
+    url: str,
+    metadata: Optional[Dict[str, object]] = None,
+    *,
+    timeout: float = 15.0,
+    max_bytes: int = 20 * 1024 * 1024,
+) -> SourceDocument:
+    """Fetch and ingest a public HTTP(S) PDF, HTML, Markdown, or text URL.
+
+    Redirect destinations are revalidated, response size is bounded, and the
+    original URL is retained as the source location. Deployments processing
+    untrusted URLs should additionally enforce outbound network restrictions.
+    """
+    if not isinstance(timeout, (int, float)) or not isfinite(timeout) or timeout <= 0:
+        raise IngestionError("timeout must be positive")
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise IngestionError("max_bytes must be a positive integer")
+
+    parsed = urlsplit(url)
+    source_uri = urlunsplit((
+        parsed.scheme.lower(), parsed.netloc, parsed.path, parsed.query, ""
+    ))
+    _validate_remote_url(source_uri)
+    opener = build_opener(_SafeRedirectHandler())
+
+    try:
+        with opener.open(source_uri, timeout=timeout) as response:
+            final_url = response.geturl()
+            _validate_remote_url(final_url)
+            headers = response.headers
+            content_length = headers.get("Content-Length")
+            if content_length:
+                try:
+                    declared_length = int(content_length)
+                except ValueError:
+                    raise IngestionError("source returned an invalid Content-Length") from None
+                if declared_length < 0:
+                    raise IngestionError("source returned an invalid Content-Length")
+                if declared_length > max_bytes:
+                    raise IngestionError("source exceeds the configured size limit")
+            raw = response.read(max_bytes + 1)
+            status = getattr(response, "status", 200)
+            content_type = headers.get_content_type().lower()
+            content_disposition = headers.get("Content-Disposition", "")
+            etag = headers.get("ETag")
+            last_modified = headers.get("Last-Modified")
+    except IngestionError:
+        raise
+    except Exception as error:
+        raise IngestionError("could not retrieve source URL: %s" % error) from error
+
+    if len(raw) > max_bytes:
+        raise IngestionError("source exceeds the configured size limit")
+
+    disposition = Message()
+    if content_disposition:
+        disposition["content-disposition"] = content_disposition
+    filename = disposition.get_filename()
+    path_name = Path(urlsplit(final_url).path).name
+    filename = filename or path_name
+
+    suffix_by_type = {
+        "application/pdf": ".pdf",
+        "text/html": ".html",
+        "application/xhtml+xml": ".html",
+        "text/plain": ".txt",
+        "text/markdown": ".md",
+        "text/x-markdown": ".md",
+    }
+    suffix = Path(filename).suffix.lower() if filename else ""
+    if suffix not in SUPPORTED_EXTENSIONS:
+        suffix = suffix_by_type.get(content_type, "")
+    if not suffix:
+        raise IngestionError("unsupported URL content type: %s" % content_type)
+    if not filename or Path(filename).suffix.lower() not in SUPPORTED_EXTENSIONS:
+        filename = "download" + suffix
+
+    source_metadata = dict(metadata or {})
+    source_metadata.update({
+        "source_type": "url",
+        "requested_url": source_uri,
+        "final_url": final_url,
+        "http_status": status,
+        "http_content_type": content_type,
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+    })
+    if etag:
+        source_metadata["etag"] = etag
+    if last_modified:
+        source_metadata["last_modified"] = last_modified
+
+    return ingest_bytes(
+        raw,
+        source_uri=source_uri,
+        filename=filename,
+        metadata=source_metadata,
     )

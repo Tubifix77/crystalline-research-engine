@@ -13,7 +13,7 @@ The public API is intentionally small; see the individual modules for implementa
 from .core_storage import PhaseChangeLattice, KnowledgeNode
 from .ingestion_security import TopologicalGate
 from .interface import AcousticQueryEngine
-from .ingestion import IngestionError, SourceDocument, TextSpan, ingest_bytes, ingest_file
+from .ingestion import IngestionError, SourceDocument, TextSpan, ingest_bytes, ingest_file, ingest_url
 from .source_store import SQLiteSourceStore
 
 __all__ = [
@@ -26,5 +26,6 @@ __all__ = [
     "TextSpan",
     "ingest_bytes",
     "ingest_file",
+    "ingest_url",
     "SQLiteSourceStore",
 ]
