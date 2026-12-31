@@ -135,7 +135,7 @@ save_lattice_state(lattice, "lattice_state.json")
 - **`synthesis.py`** - Evidence-linked research synthesis and structured findings
 - **`assistant.py` / `research_cli.py`** - End-to-end workflow API and local CLI
 - **`evaluation.py`** - Retrieval, citation-integrity, and synthesis-traceability metrics
-- **`core_storage.py` - Lattice data structures and persistence
+- **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
 - **`interface.py`** - Radial semantic-query scoring over lattice nodes
 - **`ingestion_security.py`** - Structural validation of citation digest lists (not source authentication)
