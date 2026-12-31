@@ -252,7 +252,9 @@ def _ocr_pdf_page(raw: bytes, page_index: int, language: str) -> str:
 
 def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                  metadata: Optional[Dict[str, object]] = None, *,
-                 ocr: bool = False, ocr_language: str = "eng") -> SourceDocument:
+                 ocr: bool = False, ocr_language: str = "eng",
+                 max_bytes: int = 20 * 1024 * 1024,
+                 max_pages: int = 1000) -> SourceDocument:
     """Ingest supported local document bytes without embedding or summarizing them."""
     if not isinstance(raw, bytes) or not raw:
         raise IngestionError("source must contain non-empty bytes")
@@ -262,6 +264,12 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         raise IngestionError("ocr must be a boolean")
     if not isinstance(ocr_language, str) or not ocr_language.strip():
         raise IngestionError("ocr_language must be a non-empty string")
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise IngestionError("max_bytes must be a positive integer")
+    if type(max_pages) is not int or max_pages <= 0:
+        raise IngestionError("max_pages must be a positive integer")
+    if len(raw) > max_bytes:
+        raise IngestionError("source exceeds the configured size limit")
 
     name = filename or Path(source_uri).name or "untitled"
     suffix = Path(name).suffix.lower()
@@ -286,6 +294,9 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
             reader = PdfReader(io.BytesIO(raw), strict=False)
             if getattr(reader, "is_encrypted", False):
                 raise IngestionError("encrypted PDFs are not supported")
+            page_count = len(reader.pages)
+            if page_count > max_pages:
+                raise IngestionError("PDF exceeds the configured page limit")
             pages = []
             ocr_used = False
             for index, page in enumerate(reader.pages):
@@ -300,7 +311,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                     else:
                         warnings.append("Page %d contains no extractable text; OCR is disabled." % (index + 1))
                 pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
-            doc_metadata["page_count"] = len(reader.pages)
+            doc_metadata["page_count"] = page_count
             pdf_metadata = reader.metadata
             if pdf_metadata:
                 for key in ("title", "author", "subject", "keywords", "creator", "producer"):
@@ -375,11 +386,17 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
 
 
 def ingest_file(path: str, metadata: Optional[Dict[str, object]] = None, *,
-                ocr: bool = False, ocr_language: str = "eng") -> SourceDocument:
+                ocr: bool = False, ocr_language: str = "eng",
+                max_bytes: int = 20 * 1024 * 1024,
+                max_pages: int = 1000) -> SourceDocument:
     """Ingest a local supported file and retain its file URI as source identity."""
     file_path = Path(path).expanduser().resolve()
     if not file_path.is_file():
         raise IngestionError("source file does not exist: %s" % file_path)
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise IngestionError("max_bytes must be a positive integer")
+    if file_path.stat().st_size > max_bytes:
+        raise IngestionError("source exceeds the configured size limit")
     return ingest_bytes(
         file_path.read_bytes(),
         source_uri=file_path.as_uri(),
@@ -450,6 +467,7 @@ def ingest_url(
     *,
     timeout: float = 15.0,
     max_bytes: int = 20 * 1024 * 1024,
+    max_pages: int = 1000,
     ocr: bool = False,
     ocr_language: str = "eng",
 ) -> SourceDocument:
@@ -463,6 +481,8 @@ def ingest_url(
         raise IngestionError("timeout must be positive")
     if type(max_bytes) is not int or max_bytes <= 0:
         raise IngestionError("max_bytes must be a positive integer")
+    if type(max_pages) is not int or max_pages <= 0:
+        raise IngestionError("max_pages must be a positive integer")
 
     parsed = urlsplit(url)
     source_uri = urlunsplit((
@@ -579,6 +599,7 @@ def ingest_many(
     *,
     timeout: float = 15.0,
     max_bytes: int = 20 * 1024 * 1024,
+    max_pages: int = 1000,
     ocr: bool = False,
     ocr_language: str = "eng",
 ) -> IngestionBatchResult:
@@ -604,11 +625,12 @@ def ingest_many(
             if source.lower().startswith(("http://", "https://")):
                 document = ingest_url(
                     source, metadata=metadata, timeout=timeout, max_bytes=max_bytes,
-                    ocr=ocr, ocr_language=ocr_language,
+                    max_pages=max_pages, ocr=ocr, ocr_language=ocr_language,
                 )
             else:
                 document = ingest_file(
-                    source, metadata=metadata, ocr=ocr, ocr_language=ocr_language
+                    source, metadata=metadata, ocr=ocr, ocr_language=ocr_language,
+                    max_bytes=max_bytes, max_pages=max_pages
                 )
         except (IngestionError, OSError) as error:
             failures.append(IngestionFailure(
