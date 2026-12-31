@@ -667,7 +667,7 @@ class SQLiteSourceStore:
         """Persist a deterministic citation assembled from stored source records."""
         with self._connection() as db:
             db.execute("""
-                INSERT OR IGNORE INTO citations (
+                INSERT INTO citations (
                     citation_id, claim_id, evidence_id, source_location_id, style,
                     reference_entry, in_text_citation, source_uri, content_sha256,
                     integrity_status, verification_status, quote_text, locator_json,
