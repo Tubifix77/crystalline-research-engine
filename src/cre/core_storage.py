@@ -123,7 +123,22 @@ class PhaseChangeLattice:
             node_b = self.nodes[id_b]
             delta = node_b.position - node_a.position
             dist = np.linalg.norm(delta) + 1e-6
-            direction = delta / dist
+            if np.linalg.norm(delta) < 1e-8:
+                # Deterministic fallback unit direction based on node IDs
+                pair_key = f"{min(id_a, id_b)}|{max(id_a, id_b)}"
+                seed = 0
+                for i, ch in enumerate(pair_key):
+                    seed = (seed * 31 + ord(ch)) & 0xFFFFFFFF
+                angle1 = (seed % 360) * math.pi / 180.0
+                angle2 = ((seed // 360) % 360) * math.pi / 180.0
+                base_dir = np.array([
+                    math.cos(angle1),
+                    math.sin(angle1) * math.cos(angle2),
+                    math.sin(angle1) * math.sin(angle2),
+                ])
+                direction = base_dir if id_a < id_b else -base_dir
+            else:
+                direction = delta / dist
             rest_length = 1.0 / (abs(stiffness) + 0.1)
             displacement = dist - rest_length
             force_vec = direction * stiffness * displacement
