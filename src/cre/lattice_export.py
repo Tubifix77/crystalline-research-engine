@@ -10,6 +10,7 @@ from typing import Iterable, Optional
 
 
 EXPORT_SCHEMA_VERSION = 1
+SUPPORTED_DATABASE_SCHEMA_VERSIONS = {8}
 
 
 def _json_value(value, *, field, default):
@@ -84,6 +85,10 @@ def export_lattice(
         ).fetchone()
         if schema_row is None or schema_row["version"] is None:
             raise ValueError("research database has no schema version")
+        if schema_row["version"] not in SUPPORTED_DATABASE_SCHEMA_VERSIONS:
+            raise ValueError(
+                "unsupported research database schema version: %s" % schema_row["version"]
+            )
 
         documents = [dict(row) for row in connection.execute("""
             SELECT d.document_id, d.content_sha256,
@@ -172,11 +177,15 @@ def export_lattice(
             row for row in citations
             if row["claim_id"] in selected_claim_ids and row["evidence_id"] in selected_evidence_ids
         ]
-        included_source_ids = {row["source_location_id"] for row in citations}
-        sources = [row for row in sources if row["source_location_id"] in included_source_ids]
         included_document_ids = requested_documents | {
             row["document_id"] for row in evidence
         }
+        included_source_ids = {row["source_location_id"] for row in citations}
+        included_source_ids.update(
+            row["source_location_id"] for row in sources
+            if row["document_id"] in included_document_ids
+        )
+        sources = [row for row in sources if row["source_location_id"] in included_source_ids]
         documents = [row for row in documents if row["document_id"] in included_document_ids]
 
     verification_by_citation = {}
@@ -337,6 +346,8 @@ def export_lattice(
         "edges": sorted(edges, key=lambda item: item["id"]),
     }
     output = Path(output_path).expanduser()
+    if output.resolve() == database:
+        raise ValueError("lattice export output must not overwrite the research database")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {
