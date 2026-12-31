@@ -144,6 +144,11 @@ import cre.ingestion as ingestion
 from cre.ingestion import IngestionError, ingest_url
 
 
+class FakeSocket:
+    def close(self):
+        pass
+
+
 class FakeResponse:
     def __init__(self, body, content_type="text/html", final_url="https://example.org/paper"):
         self.body = body
@@ -871,3 +876,86 @@ def test_source_store_migrates_schema_v7_to_v8(tmp_path):
         )}
     assert {"research_syntheses", "synthesis_evidence", "synthesis_findings",
             "synthesis_finding_claims", "synthesis_finding_evidence"}.issubset(tables)
+
+
+
+def test_remote_dns_resolution_rejects_mixed_public_and_private_addresses(monkeypatch):
+    monkeypatch.setattr(ingestion.socket, "getaddrinfo", lambda *args, **kwargs: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80)),
+    ])
+    with pytest.raises(IngestionError, match="non-public"):
+        ingestion._resolve_public_address("example.test", 80)
+
+
+def test_pinned_http_connection_connects_to_resolved_ip(monkeypatch):
+    calls = []
+    fake_socket = FakeSocket()
+    monkeypatch.setattr(
+        ingestion, "_resolve_public_address",
+        lambda host, port: "93.184.216.34",
+    )
+    monkeypatch.setattr(
+        ingestion.socket, "create_connection",
+        lambda address, timeout, source_address: (
+            calls.append((address, timeout, source_address)) or fake_socket
+        ),
+    )
+    connection = ingestion._PinnedHTTPConnection("example.test", timeout=4)
+    connection.connect()
+
+    assert calls == [(("93.184.216.34", 80), 4, None)]
+    assert connection.sock is fake_socket
+    connection.close()
+
+
+def test_pinned_https_connection_keeps_original_tls_hostname(monkeypatch):
+    calls = []
+    raw_socket = FakeSocket()
+    wrapped_socket = FakeSocket()
+
+    class FakeTLSContext:
+        def wrap_socket(self, sock, *, server_hostname):
+            self.server_hostname = server_hostname
+            assert sock is raw_socket
+            return wrapped_socket
+
+    context = FakeTLSContext()
+    monkeypatch.setattr(
+        ingestion, "_resolve_public_address",
+        lambda host, port: "93.184.216.34",
+    )
+    monkeypatch.setattr(
+        ingestion.socket, "create_connection",
+        lambda address, timeout, source_address: (
+            calls.append(address) or raw_socket
+        ),
+    )
+    connection = ingestion._PinnedHTTPSConnection(
+        "research.example", timeout=5, context=context
+    )
+    connection.connect()
+
+    assert calls == [("93.184.216.34", 443)]
+    assert context.server_hostname == "research.example"
+    assert connection.sock is wrapped_socket
+    connection.close()
+
+
+def test_url_ingestion_disables_environment_proxies(monkeypatch):
+    response = FakeResponse(b"Plain text evidence.", content_type="text/plain")
+    opener = FakeOpener(response)
+    handlers = []
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(
+        ingestion, "build_opener",
+        lambda *items: (handlers.extend(items) or opener),
+    )
+
+    ingest_url("https://example.org/paper.txt")
+
+    proxy_handlers = [item for item in handlers if isinstance(item, ingestion.ProxyHandler)]
+    assert len(proxy_handlers) == 1
+    assert proxy_handlers[0].proxies == {}
+    assert any(isinstance(item, ingestion._PinnedHTTPHandler) for item in handlers)
+    assert any(isinstance(item, ingestion._PinnedHTTPSHandler) for item in handlers)
