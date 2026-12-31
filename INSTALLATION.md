@@ -8,7 +8,7 @@ This guide walks you through installing **Crystalline Research Engine** (CRE) on
 
 | Item | Details |
 |------|---------|
-| **Python** | 3.8 or newer (declared in `pyproject.toml`). Install from <https://www.python.org/downloads/windows/> and ensure the *Add Python to PATH* option is checked.
+| **Python** | 3.8+ is the declared compatibility range (as per pyproject.toml). Install from <https://www.python.org/downloads/windows/> and ensure the *Add Python to PATH* option is checked. Testing on newer versions may vary; use a version verified by the project where possible.
 | **Git** | <https://git-scm.com/download/win>. The command `git --version` should work in PowerShell.
 | **Ollama** | Required for the default claim extraction, citation verification, and synthesis clients. Install from <https://ollama.com> and verify by running `ollama --version`.
 | **Python user scripts directory** | `cre-research.exe` will be installed here; this directory is not automatically on the system PATH.
@@ -80,7 +80,7 @@ $env:Path += ";$(Join-Path $UserBase 'Scripts')"
 cre-research --help
 ```
 
-This change is **temporary**; it disappears when the PowerShell window is closed. For a permanent solution, add the directory to your user PATH via the System Settings GUI or `setx PATH "$env:Path;$(Join-Path $UserBase 'Scripts')"`.
+This change is **temporary**; it disappears when the PowerShell window is closed. For a permanent solution, add the directory to your user PATH via the System Settings GUI.
 
 ---
 
