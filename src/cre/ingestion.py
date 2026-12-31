@@ -173,14 +173,13 @@ def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
             start = page_offset + match.start() + leading
             end = start + len(paragraph)
             section_path: Tuple[str, ...] = ()
-            if markdown:
-                heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", paragraph)
-                if heading:
-                    level = len(heading.group(1))
-                    title = heading.group(2).strip()
-                    section_stack[:] = [(n, value) for n, value in section_stack if n < level]
-                    section_stack.append((level, title))
-                    continue
+            heading = _section_heading(paragraph, markdown, page_number)
+            if heading:
+                level, section_title = heading
+                section_stack[:] = [(n, value) for n, value in section_stack if n < level]
+                section_stack.append((level, section_title))
+                continue
+            if markdown or page_number is not None:
                 section_path = tuple(value for _, value in section_stack)
 
             span_text = paragraph
