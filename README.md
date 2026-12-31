@@ -97,7 +97,7 @@ for passage in store.list_passages(document.document_id):
     print(passage["span_id"], passage["page_number"], passage["text"])
 ```
 
-The SQLite store keeps original bytes separate from versioned extraction outputs and passage records. `SourceDocument` carries the original bytes into `store.save(document)`, so URL ingestion does not require fetching the source a second time. Identical content found at multiple locations is represented once with multiple source-location records. A future extractor version can add a new extraction and passage set without overwriting the old one. Empty or partially extractable sources carry explicit warnings. These records are intended to become the stable source layer for later claims, evidence, citations, and analysis; they are not themselves claims or verified evidence.
+Available bibliographic fields include title, authors, DOI, venue, publication date, abstract, keywords, and extracted reference entries. HTML citation metadata and PDF document information are preferred; text-based DOI/reference extraction is heuristic. Extracted reference entries retain source offsets and passage IDs when available. This metadata is source-derived and is not independently verified.\n\nThe SQLite store keeps original bytes separate from versioned extraction outputs and passage records. `SourceDocument` carries the original bytes into `store.save(document)`, so URL ingestion does not require fetching the source a second time. Identical content found at multiple locations is represented once with multiple source-location records. A future extractor version can add a new extraction and passage set without overwriting the old one. Empty or partially extractable sources carry explicit warnings. These records are intended to become the stable source layer for later claims, evidence, citations, and analysis; they are not themselves claims or verified evidence.
 
 ### Option 2: Full Demo
 
@@ -123,7 +123,7 @@ save_lattice_state(lattice, "lattice_state.json")
 
 ### Module Architecture
 
-- **`ingestion.py`** - Source document normalization and stable passage extraction
+- **`ingestion.py`** - Source document normalization and stable passage extraction\n- **`bibliography.py`** - Conservative bibliographic field and reference extraction
 - **`source_store.py`** - SQLite persistence for original source bytes, source locations, versioned extractions, and passages
 - **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
@@ -156,7 +156,7 @@ Tests verify:
 crystalline-research-engine/
 ├── src/cre/                 # Python modules
 │   ├── __init__.py
-│   ├── ingestion.py         # Source and passage extraction
+│   ├── ingestion.py         # Source and passage extraction\n│   ├── bibliography.py      # Bibliographic metadata and reference extraction
 │   ├── source_store.py      # Original source and extraction persistence
 │   ├── core_storage.py      # Lattice data models
 │   ├── embedding.py         # Concept embeddings
