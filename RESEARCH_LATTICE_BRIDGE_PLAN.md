@@ -8,7 +8,7 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 - [ ] Preserve source IDs, passage IDs, exact offsets/text, citation metadata, assessment method/status, and available confidence in the concrete schema.
 - [x] Define strict semantics: edges come only from persisted `claim_evidence` relations and citation records; never infer support or contradiction from embedding similarity.
 - [x] Distinguish source-integrity checks from model support assessments; model verdicts are fallible and are not proof. There is currently no persisted claim-to-claim contradiction table.
-- [ ] Decide deterministic 3D positioning and layout metadata so exports are reproducible and usable by the existing visualizer.
+- [x] Decide deterministic 3D positioning and layout metadata so exports are reproducible and usable by the existing visualizer.
 
 ### Contract decisions
 - **Nodes:** `claim`, `evidence`, and `source`. A source node represents a stored source location and retains its content-addressed document ID and source URI. Evidence retains its exact quote, source passage ID, offsets, page/section, and parent document metadata.
@@ -17,6 +17,7 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 - **Source provenance edges:** connect evidence to its stored source location through persisted citations; retain citation ID, locator, URI, content hash, integrity status, and verification details. Cyan indicates provenance, not support.
 - **No inference:** embedding similarity may inform optional layout only; it never creates research relationships. No claim-pair contradiction edges until CRE persists an explicit, provenance-bearing claim-pair assessment.
 - **Stable identity:** reuse persisted claim, evidence, source-location, and relation IDs. Repeated exports from an unchanged database must preserve IDs and graph semantics.
+- **Layout:** export deterministic initial 3D positions derived from namespaced stable node IDs, plus a `signed-force-v1` layout descriptor. In research mode, support and provenance edges attract with different strengths; contradiction edges repel. A fixed solver seed and bounded iteration/time settings make the initial arrangement reproducible. Layout forces are visual encoding only, never evidence scores.
 
 ## 2. Implement the export command
 - [ ] Add `cre-research export-lattice` that reads the existing research database without modifying it.
