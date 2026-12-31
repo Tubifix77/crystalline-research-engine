@@ -7,7 +7,7 @@ from pypdf import PdfWriter
 
 import cre.ingestion as ingestion
 
-from cre.ingestion import IngestionError, ingest_bytes, ingest_file
+from cre.ingestion import IngestionError, ingest_bytes, ingest_file, ingest_many
 from cre.source_store import SQLiteSourceStore
 
 
@@ -261,3 +261,30 @@ def test_source_store_migrates_schema_v1_to_v2(tmp_path):
 def test_url_ingestion_rejects_non_finite_timeout():
     with pytest.raises(IngestionError, match="timeout must be positive"):
         ingest_url("https://example.org/paper.txt", timeout=float("inf"))
+
+
+
+def test_batch_ingestion_continues_after_bad_sources_and_reports_failures(tmp_path):
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.md"
+    unsupported = tmp_path / "unsupported.csv"
+    first.write_text("First source.", encoding="utf-8")
+    second.write_text("# Second\n\nAnother source.", encoding="utf-8")
+    unsupported.write_text("not supported", encoding="utf-8")
+
+    result = ingest_many([
+        str(first), str(unsupported), str(tmp_path / "missing.txt"), str(second)
+    ])
+
+    assert result.succeeded == 2
+    assert result.failed == 2
+    assert [doc.title for doc in result.documents] == ["first", "second"]
+    assert [failure.source for failure in result.failures] == [
+        str(unsupported), str(tmp_path / "missing.txt")
+    ]
+    assert all(failure.message for failure in result.failures)
+
+
+def test_batch_ingestion_rejects_a_single_string_argument():
+    with pytest.raises(TypeError, match="iterable"):
+        ingest_many("papers/one.pdf")
