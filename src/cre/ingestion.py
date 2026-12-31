@@ -109,6 +109,7 @@ class _HTMLTextExtractor(HTMLParser):
             for value in (attributes.get("class") or "").split()
         }
         id_name = (attributes.get("id") or "").casefold().replace("_", "-")
+
         def is_boilerplate_name(value: str) -> bool:
             return (
                 value in self.BOILERPLATE_CLASS_NAMES
