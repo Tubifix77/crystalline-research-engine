@@ -24,6 +24,7 @@ class TinyEmbedder:
                 lowered.count("cancer"),
                 lowered.count("therapy"),
                 lowered.count("mortality"),
+                lowered.count("tumor"),
             ])
         provenance = {"backend": "test", "model": "tiny-v1", "semantic": True}
         matrix = np.asarray(vectors, dtype=np.float32)
