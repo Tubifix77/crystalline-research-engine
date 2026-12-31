@@ -915,6 +915,8 @@ def test_pinned_https_connection_keeps_original_tls_hostname(monkeypatch):
     wrapped_socket = FakeSocket()
 
     class FakeTLSContext:
+        check_hostname = True
+
         def wrap_socket(self, sock, *, server_hostname):
             self.server_hostname = server_hostname
             assert sock is raw_socket
