@@ -71,6 +71,7 @@ class _HTMLTextExtractor(HTMLParser):
         self.parts: List[str] = []
         self.ignored_depth = 0
         self.title_parts: List[str] = []
+        self.meta: Dict[str, List[str]] = {}
         self.in_title = False
 
     def handle_starttag(self, tag: str, attrs) -> None:
@@ -79,8 +80,17 @@ class _HTMLTextExtractor(HTMLParser):
             self.ignored_depth += 1
         if tag == "title":
             self.in_title = True
+        attributes = {key.lower(): value for key, value in attrs if value is not None}
+        if tag == "meta" and attributes.get("content"):
+            key = (attributes.get("name") or attributes.get("property")
+                   or attributes.get("http-equiv") or "").strip().lower()
+            if key:
+                self.meta.setdefault(key, []).append(attributes["content"].strip())
         if not self.ignored_depth and tag in self.BLOCK_TAGS:
-            self.parts.append("\n")
+            if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+                self.parts.append("\n" + "#" * int(tag[1]) + " ")
+            else:
+                self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
