@@ -3,20 +3,22 @@
 **Purpose:** A temporary, working checklist for turning the current prototype into a dependable, evidence-grounded research assistant. Work through the five steps in order, one step at a time. Update this document as each step is completed. **Delete this document when all five steps are complete.**
 
 ## 1. Research document ingestion
-- [ ] Ingest papers and other research sources (PDFs, URLs, and documents).
+- [x] Ingest papers and other research sources (supported local documents and public URLs).
   - [x] Local PDF, HTML, Markdown, and plain-text ingestion API.
   - [x] Safe HTTP/HTTPS URL ingestion with redirect, timeout, and response-size controls.
-  - [x] Batch ingestion and repeatable source discovery/import; mixed local/URL batches report per-source failures without aborting.
-- [ ] Extract usable text, metadata, sections, references, and stable source locations (page/section/paragraph).
+  - [x] Batch ingestion and repeatable source import; mixed local/URL batches report per-source failures without aborting.
+- [x] Extract usable text, metadata, sections, references, and stable source locations (page/section/paragraph).
   - [x] Stable content-hash document IDs and stable passage IDs.
   - [x] Exact extracted-text offsets, PDF page numbers, and Markdown heading paths.
   - [x] Original bytes stored separately from versioned extraction outputs and passages.
   - [x] Source-location metadata retained separately, with a v1-to-v2 SQLite schema migration.
   - [x] Extract bibliographic fields and reference entries from HTML/PDF metadata and source text; document-derived references retain passage/page/offset links. This is heuristic metadata, not citation verification.
-  - [ ] OCR pathway and explicit quality reporting for scanned/image-only PDFs.
-- [ ] Handle malformed, scanned, duplicate, and unsupported documents explicitly rather than silently losing content.
-  - [x] Explicit unsupported-format errors, extraction warnings, and content-based duplicate handling.
-  - [ ] Resource limits, robust malformed-file handling, and security review for untrusted inputs.
+  - [x] Optional OCR pathway for scanned/image-only PDFs, with per-page extraction status, OCR language/method provenance, and explicit no-text warnings.
+- [x] Handle malformed, scanned, duplicate, and unsupported documents explicitly rather than silently losing content.
+  - [x] Explicit unsupported-format errors, extraction warnings, content-based duplicate handling, and corrupt-PDF errors.
+  - [x] Default 20 MiB source and 1,000-page PDF limits; malformed text decoding is retained with a warning.
+  - [x] Scanned pages can be OCRed explicitly; unrecognized pages remain marked partial rather than silently treated as readable.
+  - [ ] Full hostile-input security review and host-level outbound-network enforcement are tracked in Step 5.
 
 ## 2. Claims and evidence representation
 - [ ] Extract atomic claims and supporting or opposing evidence.
@@ -36,7 +38,7 @@
 ## 5. Research assistant experience and readiness
 - [ ] Provide a usable workflow to ingest sources, ask questions, inspect citations, and explore evidence relationships.
 - [ ] Build evaluation datasets and measure retrieval quality, citation correctness, and answer faithfulness.
-- [ ] Harden security, reliability, error handling, reproducibility, and performance; document remaining limitations.
+- [ ] Harden security, reliability, error handling, reproducibility, and performance; include host/container egress restrictions and DNS-rebinding/SSRF review for URL ingestion; document remaining limitations.
 
 ## Completion rule
 
