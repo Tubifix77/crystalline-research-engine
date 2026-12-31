@@ -585,7 +585,7 @@ def cli_export_visualizer_smoke_check():
                 args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
             )
             page = browser.new_page(viewport={"width": 1440, "height": 900})
-        page.emulate_media(reduced_motion="no-preference")
+            page.emulate_media(reduced_motion="no-preference")
             page.on("pageerror", lambda error: page_errors.append(str(error)))
             page.on(
                 "console",
