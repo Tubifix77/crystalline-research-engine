@@ -141,7 +141,7 @@ def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
 
             span_text = paragraph
             span_hash = sha256(span_text.encode("utf-8")).hexdigest()
-            identity = "%s:%s:%s:%s:%s" % (
+            identity = "%s:%s:%s:%s:%s:%s" % (
                 document_id, extractor_version, page_number, ordinal, start, span_hash
             )
             spans.append(TextSpan(
