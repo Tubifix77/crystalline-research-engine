@@ -129,6 +129,11 @@ save_lattice_state(lattice, "lattice_state.json")
 - **`bibliography.py`** - Conservative bibliographic field and reference extraction
 - **`source_store.py`** - SQLite persistence for sources, passages, extraction runs, claims, evidence, and methods
 - **`research_records.py`** - Typed, provenance-aware claim/evidence/method records
+- **`claim_extraction.py`** - Source-passage-grounded claim, evidence, and method extraction
+- **`citations.py` / `citation_verification.py`** - Stored-source citations and passage-support verification
+- **`retrieval.py`** - Provenance-aware semantic evidence index and retrieval
+- **`synthesis.py`** - Evidence-linked research synthesis and structured findings
+- **`assistant.py` / `research_cli.py`** - End-to-end workflow API and local CLI
 - **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
 - **`interface.py`** - Radial semantic-query scoring over lattice nodes
@@ -162,8 +167,15 @@ crystalline-research-engine/
 │   ├── __init__.py
 │   ├── ingestion.py         # Source and passage extraction
 │   ├── bibliography.py      # Bibliographic metadata and reference extraction
-│   ├── source_store.py      # Source, claim, evidence, and method persistence
+│   ├── source_store.py      # Source, claim, evidence, citation, and synthesis persistence
 │   ├── research_records.py  # Typed claim/evidence/method records
+│   ├── claim_extraction.py  # Source-grounded extraction
+│   ├── citations.py         # Citation generation and integrity
+│   ├── citation_verification.py
+│   ├── retrieval.py         # Semantic evidence retrieval
+│   ├── synthesis.py         # Evidence-grounded synthesis
+│   ├── assistant.py         # End-to-end research workflow
+│   ├── research_cli.py      # cre-research CLI
 │   ├── core_storage.py      # Lattice data models
 │   ├── embedding.py         # Concept embeddings
 │   ├── interface.py         # HTML integration
