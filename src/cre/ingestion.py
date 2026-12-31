@@ -338,11 +338,11 @@ def ingest_url(
     if type(max_bytes) is not int or max_bytes <= 0:
         raise IngestionError("max_bytes must be a positive integer")
 
-    _validate_remote_url(url)
     parsed = urlsplit(url)
     source_uri = urlunsplit((
         parsed.scheme.lower(), parsed.netloc, parsed.path, parsed.query, ""
     ))
+    _validate_remote_url(source_uri)
     opener = build_opener(_SafeRedirectHandler())
 
     try:
@@ -354,12 +354,12 @@ def ingest_url(
             if content_length:
                 try:
                     declared_length = int(content_length)
-                    if declared_length < 0:
-                        raise IngestionError("source returned an invalid Content-Length")
-                    if declared_length > max_bytes:
-                        raise IngestionError("source exceeds the configured size limit")
                 except ValueError:
                     raise IngestionError("source returned an invalid Content-Length") from None
+                if declared_length < 0:
+                    raise IngestionError("source returned an invalid Content-Length")
+                if declared_length > max_bytes:
+                    raise IngestionError("source exceeds the configured size limit")
             raw = response.read(max_bytes + 1)
             status = getattr(response, "status", 200)
             content_type = headers.get_content_type().lower()
