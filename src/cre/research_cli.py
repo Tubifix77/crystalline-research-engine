@@ -128,6 +128,9 @@ def main(argv=None) -> int:
         return 1
 
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    if args.command in {"ask", "workflow"} and isinstance(result, dict):
+        if result.get("status") == "failed":
+            return 1
     return 0
 
 
