@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic smoke dataset; not a human-reviewed research benchmark.",
+  "documents": [],
+  "retrieval_cases": []
+}
