@@ -187,7 +187,7 @@ class SQLiteSourceStore:
                         'source_hash_mismatch','passage_missing','quote_mismatch'
                     )),
                     verification_status TEXT NOT NULL DEFAULT 'unverified' CHECK(verification_status IN (
-                        'unverified','supports','contradicts','qualifies','insufficient','unrelated'
+                        'unverified','supported','contradicted','qualified','insufficient','unrelated'
                     )),
                     quote_text TEXT NOT NULL,
                     locator_json TEXT NOT NULL,
@@ -759,10 +759,17 @@ class SQLiteSourceStore:
                 verification.error, verification.checked_at,
             ))
             if verification.status == "completed":
+                citation_status = {
+                    "supports": "supported",
+                    "contradicts": "contradicted",
+                    "qualifies": "qualified",
+                    "insufficient": "insufficient",
+                    "unrelated": "unrelated",
+                }[verification.verdict]
                 db.execute("""
                     UPDATE citations SET verification_status = ?
                     WHERE citation_id = ? AND integrity_status = 'stored_source_match'
-                """, (verification.verdict, verification.citation_id))
+                """, (citation_status, verification.citation_id))
         return verification.verification_id
 
     def list_citation_verifications(self, citation_id: str):
