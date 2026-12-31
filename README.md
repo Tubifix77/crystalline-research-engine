@@ -316,6 +316,7 @@ CRE is not yet a production-ready research assistant:
 - Host/container egress policy, monitored backup/restore drills, and deployment-specific security review remain necessary.
 - Exploratory visualizer similarity links are not evidence links. Research-mode support and contradiction edges are model-assessed relationships, not proof; no human-review state or claim-to-claim contradiction model is persisted yet.
 - 3D node and relationship selection is currently pointer-driven. Mode controls, filters, and the relationship legend are keyboard-focusable, but keyboard-only navigation through individual graph records is limited.
+- The research visualizer has a 120-node/119-edge browser smoke test, not a representative large-corpus performance benchmark.
 
 Use CRE to explore and organize research, not as an autonomous authority for scientific, clinical, legal, policy, or other high-impact conclusions. Inspect original sources and verify important claims independently.
 
