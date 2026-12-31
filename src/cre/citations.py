@@ -54,6 +54,7 @@ def _format_reference(
     bibliographic: Dict[str, object],
     fallback_title: str,
     source_uri: str,
+    source_label: Optional[str] = None,
 ) -> Tuple[str, str, List[str]]:
     title = str(bibliographic.get("title") or fallback_title or "Untitled source").strip()
     authors_value = bibliographic.get("authors") or []
@@ -89,6 +90,8 @@ def _format_reference(
         parts.append(doi)
     elif url:
         parts.append(url)
+    elif source_label:
+        parts.append("[Local source: %s]" % source_label)
     if year == "n.d.":
         warnings.append("No publication year was found in the stored metadata.")
     if not bibliographic.get("title"):
@@ -250,7 +253,8 @@ def generate_citations_for_claim(store, claim_id: str, *, style: str = "apa7") -
                 or source["source_uri"]
             )
             reference_entry, author_text, format_warnings = _format_reference(
-                bibliographic, fallback_title, citation_uri
+                bibliographic, fallback_title, citation_uri,
+                source_label=source_metadata.get("filename"),
             )
             warnings.extend(format_warnings)
             locator = {
