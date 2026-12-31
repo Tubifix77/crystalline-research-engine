@@ -52,7 +52,7 @@ The default installation does not install an embedding model. For meaningful sem
 
 The embedding helper tries Sentence Transformers first, then Ollama's nomic-embed-text and all-minilm models. If no semantic backend works, it raises EmbeddingBackendUnavailable with setup instructions. It no longer silently substitutes random vectors, because that would create meaningless similarities, graph edges, and PCA positions.
 
-For a deliberately non-semantic toy demonstration only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). This emits a runtime warning. Do not use this option for research, comparisons, or exported semantic lattices.
+For a deliberately non-semantic toy demonstration only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). The command-line tools expose the same opt-in as --allow-random-fallback. This emits a runtime warning. Do not use this option for research, comparisons, or exported semantic lattices.
 
 ### Option 1: Lightweight HTTP Server
 
