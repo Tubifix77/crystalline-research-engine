@@ -221,6 +221,9 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
     doc_metadata: Dict[str, object] = dict(metadata or {})
     pages: List[Tuple[Optional[int], str]]
     method: str
+    html_meta: Dict[str, List[str]] = {}
+    html_title: Optional[str] = None
+    pdf_info: Dict[str, str] = {}
     title = Path(name).stem or name
 
     if suffix == ".pdf":
@@ -237,6 +240,16 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                     warnings.append("Page %d contains no extractable text; OCR is not performed." % (index + 1))
                 pages.append((index + 1, text))
             doc_metadata["page_count"] = len(reader.pages)
+            pdf_metadata = reader.metadata
+            if pdf_metadata:
+                for key in ("title", "author", "subject", "keywords", "creator", "producer"):
+                    value = getattr(pdf_metadata, key, None)
+                    if value:
+                        pdf_info[key] = str(value).strip()
+                if pdf_info.get("title"):
+                    title = pdf_info["title"]
+                if pdf_info:
+                    doc_metadata["pdf_info"] = dict(pdf_info)
             method = "pypdf"
         except IngestionError:
             raise
@@ -249,8 +262,10 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         parser = _HTMLTextExtractor()
         parser.feed(_decode_text(raw))
         pages = [(None, "".join(parser.parts))]
+        html_meta = parser.meta
         if parser.title_parts:
-            title = " ".join(" ".join(parser.title_parts).split())
+            html_title = " ".join(" ".join(parser.title_parts).split())
+            title = html_title
         method = "html.parser"
         media_type = "text/html"
     else:
@@ -262,12 +277,22 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         media_type = "text/markdown" if suffix in {".md", ".markdown"} else "text/plain"
 
     extracted_text, spans = _make_spans(
-        document_id, pages, markdown=suffix in {".md", ".markdown"}, extractor_version=EXTRACTOR_VERSION
+        document_id, pages, markdown=suffix in {".md", ".markdown", ".html", ".htm"}, extractor_version=EXTRACTOR_VERSION
     )
     if not extracted_text.strip():
         warnings.append("No extractable text was found.")
     if not spans:
         warnings.append("No non-empty passages were produced.")
+
+    from .bibliography import extract_bibliographic_metadata
+    bibliographic = extract_bibliographic_metadata(
+        extracted_text, html_meta=html_meta, pdf_info=pdf_info,
+        spans=spans, html_title=html_title,
+    )
+    if bibliographic:
+        doc_metadata["bibliographic"] = bibliographic
+        if bibliographic.get("title"):
+            title = str(bibliographic["title"])
 
     doc_metadata.setdefault("filename", name)
     doc_metadata.setdefault("source_type", "local_file")
