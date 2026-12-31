@@ -147,7 +147,7 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     store = SQLiteSourceStore(str(tmp_path / "versions.sqlite3"))
     first_extraction = store.save(first, raw)
 
-    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "4")
+    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "5")
     second = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
     second_extraction = store.save(second, raw)
 
