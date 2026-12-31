@@ -72,6 +72,7 @@ class ResearchSynthesisEngine:
         model_version: Optional[str] = None,
         temperature: float = 0.0,
         max_context_chars: int = 60000,
+        request_timeout: float = 180.0,
     ) -> None:
         if not isinstance(model, str) or not model.strip():
             raise ValueError("an explicit Ollama chat model name is required")
@@ -88,6 +89,9 @@ class ResearchSynthesisEngine:
         self.model_version = model_version
         self.temperature = float(temperature)
         self.max_context_chars = max_context_chars
+        if isinstance(request_timeout, bool) or not isinstance(request_timeout, (int, float)) or not math.isfinite(request_timeout) or request_timeout <= 0:
+            raise ValueError("request_timeout must be a positive finite number of seconds")
+        self.request_timeout = float(request_timeout)
 
     def _client(self):
         if self.client is not None:
@@ -98,7 +102,7 @@ class ResearchSynthesisEngine:
             raise ResearchSynthesisError(
                 'Ollama synthesis requires the optional dependency: pip install ".[ollama]"'
             ) from error
-        return ollama.Client()
+        return ollama.Client(timeout=self.request_timeout)
 
     def _context(self, evidence_results):
         aliases = {}
