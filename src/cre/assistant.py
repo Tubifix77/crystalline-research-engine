@@ -1,7 +1,7 @@
 """High-level research workflow composed from the source-grounded CRE modules."""
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict
 from typing import Optional
 
 from .citation_verification import OllamaCitationSupportVerifier
@@ -191,23 +191,31 @@ class ResearchAssistant:
                     document_id, extraction_model,
                     model_version=extraction_model_version,
                 )
-                extractions.append({
-                    "document_id": document_id,
-                    "result": extraction,
-                })
-                if verification_model:
-                    verifications.append({
-                        "document_id": document_id,
-                        "results": self.verify_document(
-                            document_id, verification_model,
-                            model_version=verification_model_version,
-                        ),
-                    })
             except Exception as error:
                 extractions.append({
                     "document_id": document_id,
                     "error": "%s: %s" % (type(error).__name__, error),
                 })
+                continue
+            extractions.append({
+                "document_id": document_id,
+                "result": extraction,
+            })
+            if verification_model:
+                try:
+                    verification_results = self.verify_document(
+                        document_id, verification_model,
+                        model_version=verification_model_version,
+                    )
+                    verifications.append({
+                        "document_id": document_id,
+                        "results": verification_results,
+                    })
+                except Exception as error:
+                    verifications.append({
+                        "document_id": document_id,
+                        "error": "%s: %s" % (type(error).__name__, error),
+                    })
 
         index = self.build_index()
         if index["evidence_indexed"] == 0:
