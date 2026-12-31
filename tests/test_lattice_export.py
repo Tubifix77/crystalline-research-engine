@@ -116,6 +116,8 @@ def test_export_contains_typed_nodes_provenance_and_assessed_edges(tmp_path):
     contradiction_edge = next(edge for edge in relation_edges if edge["source"] == "claim:" + contradiction_claim.claim_id)
     assert support_edge["assessment_state"] == "source_checked_model_assessed_support"
     assert support_edge["polarity"] == "attract"
+    assert support_edge["metadata"]["extraction"]["method"] == "claim_evidence_extraction"
+    assert support_edge["metadata"]["extraction"]["provider"] == "test-extractor"
     assert support_edge["metadata"]["citations"][0]["effective_verdict"] == "supports"
     assert contradiction_edge["assessment_state"] == "source_checked_model_assessed_contradiction"
     assert contradiction_edge["polarity"] == "repel"
