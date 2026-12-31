@@ -823,11 +823,11 @@ def test_source_store_migrates_schema_v4_to_v6(tmp_path):
         db.execute("UPDATE schema_info SET version = 4")
     SQLiteSourceStore(str(database))
     with sqlite3.connect(str(database)) as db:
-        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 5
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 6
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
-    assert "citations" in tables
+    assert {"citations", "citation_verifications"}.issubset(tables)
 
 
 def test_source_store_migrates_schema_v5_to_v6(tmp_path):
