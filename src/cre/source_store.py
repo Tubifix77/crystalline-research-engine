@@ -267,12 +267,14 @@ class SQLiteSourceStore:
                 CREATE TABLE IF NOT EXISTS synthesis_findings (
                     finding_id TEXT PRIMARY KEY,
                     synthesis_id TEXT NOT NULL REFERENCES research_syntheses(synthesis_id) ON DELETE CASCADE,
+                    ordinal INTEGER NOT NULL CHECK(ordinal > 0),
                     finding_type TEXT NOT NULL CHECK(finding_type IN (
                         'agreement','contradiction','research_gap','dependency','competing_explanation'
                     )),
                     summary TEXT NOT NULL,
                     confidence REAL NOT NULL CHECK(confidence >= 0.0 AND confidence <= 1.0),
-                    rationale TEXT NOT NULL
+                    rationale TEXT NOT NULL,
+                    UNIQUE(synthesis_id, ordinal)
                 );
                 CREATE TABLE IF NOT EXISTS synthesis_finding_claims (
                     finding_id TEXT NOT NULL REFERENCES synthesis_findings(finding_id) ON DELETE CASCADE,
@@ -1000,12 +1002,12 @@ class SQLiteSourceStore:
             for finding in findings:
                 db.execute("""
                     INSERT INTO synthesis_findings (
-                        finding_id, synthesis_id, finding_type, summary,
+                        finding_id, synthesis_id, ordinal, finding_type, summary,
                         confidence, rationale
-                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, (
                     finding["finding_id"], synthesis["synthesis_id"],
-                    finding["finding_type"], finding["summary"],
+                    finding["ordinal"], finding["finding_type"], finding["summary"],
                     finding["confidence"], finding["rationale"],
                 ))
                 for claim_id in finding["claim_ids"]:
@@ -1049,7 +1051,7 @@ class SQLiteSourceStore:
             result["evidence"] = [dict(item) for item in evidence]
             findings = db.execute("""
                 SELECT * FROM synthesis_findings WHERE synthesis_id = ?
-                ORDER BY finding_id
+                ORDER BY ordinal
             """, (synthesis_id,)).fetchall()
             result["findings"] = []
             for finding in findings:
