@@ -145,6 +145,21 @@ def _section_heading(paragraph: str, markdown: bool, page_number: Optional[int])
     return None
 
 
+def _separate_pdf_headings(text: str, page_number: int) -> str:
+    """Give recognized PDF section headings their own paragraph boundaries."""
+    output: List[str] = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        stripped = line.strip()
+        if stripped and _section_heading(stripped, False, page_number):
+            if output and output[-1] != "":
+                output.append("")
+            output.append(stripped)
+            output.append("")
+        else:
+            output.append(line)
+    return "\n".join(output)
+
+
 def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
                 markdown: bool = False, extractor_version: str = EXTRACTOR_VERSION) -> Tuple[str, Tuple[TextSpan, ...]]:
     chunks: List[str] = []
@@ -238,7 +253,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                 text = page.extract_text() or ""
                 if not text.strip():
                     warnings.append("Page %d contains no extractable text; OCR is not performed." % (index + 1))
-                pages.append((index + 1, text))
+                pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
             doc_metadata["page_count"] = len(reader.pages)
             pdf_metadata = reader.metadata
             if pdf_metadata:
