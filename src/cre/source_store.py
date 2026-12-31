@@ -187,7 +187,7 @@ class SQLiteSourceStore:
                         'source_hash_mismatch','passage_missing','quote_mismatch'
                     )),
                     verification_status TEXT NOT NULL DEFAULT 'unverified' CHECK(verification_status IN (
-                        'unverified','supported','contradicted','qualified','insufficient','unrelated'
+                        'unverified','supports','contradicts','qualifies','insufficient','unrelated'
                     )),
                     quote_text TEXT NOT NULL,
                     locator_json TEXT NOT NULL,
