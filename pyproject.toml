@@ -19,6 +19,7 @@ dependencies = [
     "python-dateutil>=2.8.0",
     "pillow>=10.0.0",
     "numpy>=1.24.0",
+    "pypdf>=4.2.0",
 ]
 
 [project.optional-dependencies]
