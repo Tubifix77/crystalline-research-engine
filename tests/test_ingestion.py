@@ -118,3 +118,104 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     assert len(store.list_extractions(first.document_id)) == 2
     assert len(store.list_passages(first.document_id, first_extraction)) == 1
     assert len(store.list_passages(first.document_id, second_extraction)) == 1
+
+from email.message import Message
+from urllib.request import Request
+
+import pytest
+
+import cre.ingestion as ingestion
+from cre.ingestion import IngestionError, ingest_url
+
+
+class FakeResponse:
+    def __init__(self, body, content_type="text/html", final_url="https://example.org/paper"):
+        self.body = body
+        self.status = 200
+        self.headers = Message()
+        self.headers["Content-Type"] = content_type
+        self.headers["Content-Length"] = str(len(body))
+        self.final_url = final_url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def geturl(self):
+        return self.final_url
+
+    def read(self, size=-1):
+        return self.body[:size]
+
+
+class FakeOpener:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def open(self, url, timeout):
+        self.calls.append((url, timeout))
+        return self.response
+
+
+def test_remote_url_validation_rejects_private_and_non_http_targets():
+    with pytest.raises(IngestionError, match="non-public"):
+        ingestion._validate_remote_url("http://127.0.0.1/")
+    with pytest.raises(IngestionError, match="only HTTP"):
+        ingestion._validate_remote_url("file:///etc/passwd")
+    with pytest.raises(IngestionError, match="non-standard port"):
+        ingestion._validate_remote_url("https://example.com:8443/paper")
+
+
+def test_remote_url_validation_accepts_public_ip_literal():
+    ingestion._validate_remote_url("https://8.8.8.8/paper.pdf")
+
+
+def test_redirect_handler_rejects_private_destination():
+    handler = ingestion._SafeRedirectHandler()
+    request = Request("https://example.com/start")
+    with pytest.raises(IngestionError, match="non-public"):
+        handler.redirect_request(
+            request, None, 302, "Found", Message(), "http://127.0.0.1/private"
+        )
+
+
+def test_url_ingestion_records_original_and_final_url(monkeypatch):
+    body = b"<html><head><title>Remote study</title></head><body><p>Evidence.</p></body></html>"
+    response = FakeResponse(body, final_url="https://cdn.example.org/paper")
+    opener = FakeOpener(response)
+    validated = []
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: validated.append(value))
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+
+    document = ingest_url("https://example.org/paper#abstract", timeout=7)
+
+    assert opener.calls == [("https://example.org/paper", 7)]
+    assert validated == ["https://example.org/paper", "https://cdn.example.org/paper"]
+    assert document.source_uri == "https://example.org/paper"
+    assert document.title == "Remote study"
+    assert document.metadata["source_type"] == "url"
+    assert document.metadata["final_url"] == "https://cdn.example.org/paper"
+    assert document.metadata["http_status"] == 200
+
+
+def test_url_ingestion_enforces_response_size_limit(monkeypatch):
+    response = FakeResponse(b"12345", content_type="text/plain")
+    opener = FakeOpener(response)
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_url("https://example.org/paper.txt", max_bytes=4)
+
+
+def test_url_ingestion_rejects_unknown_content_type(monkeypatch):
+    response = FakeResponse(b"binary", content_type="application/octet-stream")
+    opener = FakeOpener(response)
+    monkeypatch.setattr(ingestion, "_validate_remote_url", lambda value: None)
+    monkeypatch.setattr(ingestion, "build_opener", lambda *handlers: opener)
+
+    with pytest.raises(IngestionError, match="unsupported URL content type"):
+        ingest_url("https://example.org/download")
