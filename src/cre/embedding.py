@@ -47,8 +47,9 @@ def _get_sentence_transformer():
 
 
 def embed_sentences(
-    sentences: Iterable[str], *, allow_random_fallback: bool = False
-) -> np.ndarray:
+    sentences: Iterable[str], *, allow_random_fallback: bool = False,
+    return_metadata: bool = False,
+):
     """Return normalized sentence embeddings from a semantic backend.
 
     Backend priority is Sentence Transformers, then Ollama nomic-embed-text,
@@ -73,7 +74,13 @@ def embed_sentences(
                 RuntimeWarning, stacklevel=2,
             )
         else:
-            return _normalize_rows(values, len(sentence_list))
+            vectors = _normalize_rows(values, len(sentence_list))
+            provenance = {
+                "backend": "sentence-transformers",
+                "model": "distilbert-base-nli-mean-tokens",
+                "semantic": True,
+            }
+            return (vectors, provenance) if return_metadata else vectors
 
     try:
         import ollama
@@ -90,7 +97,11 @@ def embed_sentences(
                     RuntimeWarning, stacklevel=2,
                 )
             else:
-                return _normalize_rows(response["embeddings"], len(sentence_list))
+                vectors = _normalize_rows(response["embeddings"], len(sentence_list))
+                provenance = {
+                    "backend": "ollama", "model": model, "semantic": True
+                }
+                return (vectors, provenance) if return_metadata else vectors
 
     if allow_random_fallback:
         warnings.warn(
@@ -99,7 +110,11 @@ def embed_sentences(
             RuntimeWarning, stacklevel=2,
         )
         random_vectors = np.random.randn(len(sentence_list), 768).astype(np.float32)
-        return _normalize_rows(random_vectors, len(sentence_list))
+        vectors = _normalize_rows(random_vectors, len(sentence_list))
+        provenance = {
+            "backend": "random-fallback", "model": None, "semantic": False
+        }
+        return (vectors, provenance) if return_metadata else vectors
 
     raise EmbeddingBackendUnavailable(
         "No semantic embedding backend is available. Install and configure one: "
