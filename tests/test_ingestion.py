@@ -762,3 +762,25 @@ def test_evidence_record_requires_offsets_for_repeated_excerpt():
         EvidenceRecord.from_span(
             document.spans[0], "run", quote_text="Same result"
         )
+
+
+def test_source_store_migrates_schema_v2_to_v3(tmp_path):
+    database = tmp_path / "version-two.sqlite3"
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        db.execute("UPDATE schema_info SET version = 2")
+    SQLiteSourceStore(str(database))
+    with sqlite3.connect(str(database)) as db:
+        assert db.execute("SELECT version FROM schema_info").fetchone()[0] == 3
+
+
+def test_research_record_foreign_keys_reject_orphan_relationships(tmp_path):
+    store = SQLiteSourceStore(str(tmp_path / "foreign-keys.sqlite3"))
+    run = ExtractionRun.create("claim_evidence_extraction", "test")
+    store.save_extraction_run(run)
+    link = ClaimEvidenceLink.create(
+        "missing-claim", "missing-evidence", run.run_id, stance="supports"
+    )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        store.link_claim_evidence(link)
