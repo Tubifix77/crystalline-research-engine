@@ -20,6 +20,11 @@ def test_coincident_nodes_separate_and_cm_preserved():
     # Center of mass should be unchanged
     cm_after = (a.position + b.position) / 2
     assert np.allclose(cm_before, cm_after, atol=1e-6)
+    # Positions and velocities must be finite
+    assert np.all(np.isfinite(a.position))
+    assert np.all(np.isfinite(b.position))
+    assert np.all(np.isfinite(a.velocity))
+    assert np.all(np.isfinite(b.velocity))
 
 
 def test_coincident_nodes_deterministic_direction():
