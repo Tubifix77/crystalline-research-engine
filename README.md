@@ -2,171 +2,102 @@
 
 A research exploration environment built around a physics-inspired knowledge lattice. Research concepts are represented as nodes positioned in 3D space; semantic relationships become connections, while interactive ripples provide an intuitive way to explore the structure. The current sample spans quantum computing, CRISPR and genetics, battery technology, and contradictions.
 
-## 🚀 Features
+## Features
 
-- **3D Knowledge Lattice** - Explore the positions and relationships exported by the Python engine
-- **Semantic Spatial Projection** - Node positions are derived from embedding vectors using principal component analysis (PCA)
-- **Concept Search** - Find nodes by identifier, title, or research domain
-- **Domain Navigation** - Filter the lattice by its actual topic metadata
-- **Node Inspection** - Select a concept to inspect its identifier, domain, embedding dimensions, and connection count
-- **Graph-Propagating Ripples** - Click a node to send a visible pulse through its connected concepts; clicking empty space creates a local positional ripple
-- **Visual Controls** - Toggle connections, labels, and ambient motion; reset the camera
-- **Topic Color Coding** - Visual differentiation by research domain:
-  - 🟦 **Cyan** = Quantum Computing concepts
-  - 🟩 **Green** = CRISPR/Gene editing themes  
-  - 🟧 **Orange** = Battery/energy topics
-  - 🔴 **Red** = Paradoxes/contradictions
-- **Interactive Visualization** - Three.js is loaded from a CDN; an internet connection is required
-- **Local Development** - Run with Python's lightweight HTTP server
+- **3D Knowledge Lattice** - Explore positions and relationships exported by the Python engine.
+- **Semantic Spatial Projection** - Node positions are derived from embedding vectors using PCA.
+- **Concept Search and Domain Navigation** - Find nodes by identifier, title, or actual topic metadata.
+- **Node Inspection** - Inspect identifiers, domains, embedding dimensions, and connection counts.
+- **Graph-Propagating Ripples** - Click a node to pulse through connected concepts; clicking empty space creates a local ripple.
+- **Visual Controls** - Toggle connections, labels, and ambient motion; reset the camera.
+- **Interactive Visualization** - Three.js is loaded from a CDN; an internet connection is required.
 
-## 📦 Installation
+## Installation
 
 ### Prerequisites
 - Python 3.8+
 - Node.js (optional, for development)
 
-### Setup
+Clone the repository and install the base package:
 
-1. **Clone the repository:**
-   ```bash
-   git clone <your-repo-url>
-   cd crystalline-research-engine
-   ```
+    git clone <your-repo-url>
+    cd crystalline-research-engine
+    pip install .
 
-2. **Install dependencies:**
-   ```bash
-   pip install .
-   ```
+## Semantic embedding setup
 
-3. **Generate lattice state (optional):**
-   ```bash
-   python visualize.py --output lattice_state.json
-   ```
+The default installation does not install an embedding model. A semantic backend is required to generate a meaningful research lattice:
 
-## 🎮 Usage
+- **Local Ollama:** install with pip install ".[ollama]", start Ollama, then run ollama pull nomic-embed-text.
+- **Sentence Transformers:** install with pip install ".[sentence-transformers]"; the model downloads the first time embeddings are requested.
 
-The default installation does not install an embedding model. For meaningful semantic vectors, install one optional backend:
+The embedding helper tries Sentence Transformers first, then Ollama's nomic-embed-text and all-minilm models. If no semantic backend works, it raises EmbeddingBackendUnavailable with setup instructions. It no longer silently substitutes random vectors, because that would create meaningless similarities, graph edges, and PCA positions.
 
-- **Local Ollama:** `pip install ".[ollama]"`, then make sure Ollama is running and `nomic-embed-text` is available (`ollama pull nomic-embed-text`).
-- **Sentence Transformers:** `pip install ".[sentence-transformers]"`; the model is downloaded the first time embeddings are requested.
+For a deliberately non-semantic toy demonstration only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). This emits a runtime warning. Do not use this option for research, comparisons, or exported semantic lattices.
 
-If neither backend is available, the helper warns and uses random vectors for demonstration only. Those vectors are not meaningful semantic embeddings.
+## Usage
 
-### Option 1: Lightweight HTTP Server
+Generate lattice state and serve the visualizer:
 
-```bash
-python visualize.py --output lattice_state.json
-python -m http.server 8000
-# Open http://localhost:8000/visualizer.html
-```
+    python visualize.py --output lattice_state.json
+    python -m http.server 8000
 
-The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
+Open http://localhost:8000/visualizer.html. Use an HTTP server rather than opening the HTML with file://. Three.js is loaded from jsDelivr, so the browser also needs internet access.
 
-### Option 2: Full Demo
+Run the terminal demo:
 
-```bash
-python demo.py
-```
+    python demo.py
 
-## 🎯 API
+## API
 
-The Python module provides an interface for generating lattice states and managing research knowledge embeddings.
+    from visualize import DOCUMENTS, build_lattice, save_lattice_state
 
-### Core Functions
+    lattice = build_lattice(DOCUMENTS)
+    save_lattice_state(lattice, "lattice_state.json")
 
-```python
-from visualize import DOCUMENTS, build_lattice, save_lattice_state
+## Module architecture
 
-# Build the sample research lattice using the configured embedding backend
-lattice = build_lattice(DOCUMENTS)
+- **core_storage.py** - Lattice data structures and persistence.
+- **embedding.py** - Concept embedding and similarity calculations.
+- **interface.py** - Radial semantic-query scoring over lattice nodes.
+- **ingestion_security.py** - Structural validation of citation digest lists (not source authentication).
+- **utils.py** - Helper functions for geometry and math operations.
 
-# Export the state consumed by visualizer.html
-save_lattice_state(lattice, "lattice_state.json")
-```
+## Testing
 
-### Module Architecture
+    pip install -e ".[dev]"
+    python -m playwright install chromium
+    python -m pytest -q
+    python test_visualizer.py
 
-- **`core_storage.py`** - Lattice data structures and persistence
-- **`embedding.py`** - Concept embedding and similarity calculations
-- **`interface.py`** - Radial semantic-query scoring over lattice nodes
-- **`ingestion_security.py`** - Structural validation of citation digest lists (not source authentication)
-- **`utils.py`** - Helper functions for geometry and math operations
+Tests cover Three.js and canvas initialization, lattice data, visual controls, node inspection, and graph-hop ripple propagation.
 
-## 🧪 Testing
+## Project structure
 
-Run the Playwright test suite:
+    crystalline-research-engine/
+    ├── src/cre/                 # Python modules
+    ├── visualizer.html          # Three.js 3D visualizer
+    ├── visualize.py             # Lattice builder and JSON exporter
+    ├── demo.py                  # Quick demo script
+    ├── test_visualizer.py       # Maintained Playwright browser test
+    ├── README.md
+    ├── requirements.txt
+    └── pyproject.toml
 
-```bash
-pip install -e ".[dev]"
-python -m playwright install chromium
+## Visual components
 
-python -m pytest -q
-python test_visualizer.py
-```
-
-Tests verify:
-- Three.js and canvas initialization
-- Node and edge counts from lattice_state.json
-- Controls and edge visibility toggling
-- Clicking a rendered node opens its inspector; Escape clears the selection
-- A node-origin ripple reaches connected nodes and edges in graph-hop order; background clicks create local ripples
-
-## 📁 Project Structure
-
-```
-crystalline-research-engine/
-├── src/cre/                 # Python modules
-│   ├── __init__.py
-│   ├── core_storage.py      # Lattice data models
-│   ├── embedding.py         # Concept embeddings
-│   ├── interface.py         # HTML integration
-│   ├── ingestion_security.py
-│   └── utils.py
-├── visualizer.html          # Three.js 3D visualizer
-├── visualize.py             # Lattice builder and JSON exporter
-├── demo.py                  # Quick demo script
-├── test_visualizer.py       # Playwright tests
-├── README.md                # This file
-├── requirements.txt         # Python dependencies
-└── pyproject.toml           # Project configuration
-```
-
-## 🎨 Visual Components
-
-- **Knowledge field** - Research nodes are placed using the 3D coordinates exported by the Python engine.
-- **Domain rail** - Topic metadata drives the domain filters and color coding.
+- **Knowledge field** - Research nodes are placed using exported 3D coordinates.
+- **Domain rail** - Topic metadata drives domain filters and color coding.
 - **Inspector** - Selecting a node reveals its ID, topic, embedding dimensionality, and degree.
-- **Connections** - Only relationships present in `lattice_state.json` are drawn.
-- **Ripples** - Clicking a node sends a pulse along the lattice's actual edges, lighting connected nodes and links one hop at a time. Clicking empty space creates a local ring without graph propagation.
+- **Connections** - Only relationships present in lattice_state.json are drawn.
+- **Ripples** - Clicking a node pulses along actual graph edges, one hop at a time. Empty-space clicks create a local ring without graph propagation.
 
 The visualizer is an exploratory rendering of the exported state; it does not infer or invent citations, evidence, or relationships.
 
-## 🔧 Development
+## Development
 
-### Testing
-```bash
-pytest tests/              # Run pytest test suite
-python test_visualizer.py  # Run Playwright browser tests
-```
+Run pytest tests/ for the Python suite and python test_visualizer.py for the Playwright browser test. Install build and run python -m build to create a distributable package.
 
-### Building
-```bash
-pip install build
-python -m build           # Create distributable package
-```
-
-## 📝 License
+## License
 
 This project is provided as-is for research and educational purposes.
-
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome! Feel free to check out [our Discord](#) if you want to chat about this project.
-
-## 📧 Support
-
-For support or inquiries, please email your preferred channel.
-
----
-
-**Built with ❤️ using Three.js, Playwright, and Python 3**
