@@ -210,3 +210,50 @@ def test_cli_export_lattice_does_not_create_a_missing_database(tmp_path, capsys)
     assert code == 1
     assert "does not exist" in captured.err
     assert not database.exists()
+
+
+def test_unassessed_or_disagreeing_edges_never_receive_signed_forces(tmp_path):
+    import sqlite3
+
+    store, _, support_claim, contradiction_claim = _research_store(tmp_path)
+    with sqlite3.connect(store.database_path) as db:
+        support_citation = db.execute(
+            "SELECT citation_id FROM citations WHERE claim_id = ?",
+            (support_claim.claim_id,),
+        ).fetchone()[0]
+        db.execute(
+            "DELETE FROM citation_verifications WHERE citation_id = ?",
+            (support_citation,),
+        )
+        db.execute(
+            "UPDATE citations SET verification_status = 'unverified' WHERE citation_id = ?",
+            (support_citation,),
+        )
+        contradiction_citation = db.execute(
+            "SELECT citation_id FROM citations WHERE claim_id = ?",
+            (contradiction_claim.claim_id,),
+        ).fetchone()[0]
+        db.execute(
+            "UPDATE citation_verifications SET verdict = 'supports' WHERE citation_id = ?",
+            (contradiction_citation,),
+        )
+        db.execute(
+            "UPDATE citations SET verification_status = 'supported' WHERE citation_id = ?",
+            (contradiction_citation,),
+        )
+
+    output = tmp_path / "uncertain.json"
+    export_lattice(store.database_path, str(output))
+    graph = json.loads(output.read_text(encoding="utf-8"))
+    relation_edges = [edge for edge in graph["edges"] if edge["type"] in {"supports", "contradicts"}]
+
+    assert {edge["assessment_state"] for edge in relation_edges} == {
+        "unassessed", "extraction_verification_disagreement"
+    }
+    assert all(edge["polarity"] == "neutral" for edge in relation_edges)
+
+
+def test_export_rejects_output_path_that_would_overwrite_database(tmp_path):
+    store, _, _, _ = _research_store(tmp_path)
+    with pytest.raises(ValueError, match="must not overwrite"):
+        export_lattice(store.database_path, store.database_path)
