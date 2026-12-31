@@ -1,141 +1,91 @@
-#!/usr/bin/env python
-"""Terminal-only demo for Phase-Change Lattice with 15 research abstracts."""
-
-import sys
-from pathlib import Path
+"""Terminal demo for the Crystalline Research Engine."""
 
 import numpy as np
 
-# Support running this file directly from a source checkout.
-SOURCE_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SOURCE_ROOT))
-
-from cre.core_storage import PhaseChangeLattice, KnowledgeNode
+from cre.core_storage import KnowledgeNode, PhaseChangeLattice
 from cre.embedding import embed_sentences
 from cre.interface import AcousticQueryEngine
 
 
-def main():
-    print("=" * 70)
-    print("Phase-Change Lattice Demo with Research Abstracts")
-    print("=" * 70)
-    print()
-
-    # Create lattice with baseline 0.4
-    lattice = PhaseChangeLattice(baseline=0.4)
-    
-    # Define abstracts by topic
-    quantum_abstracts = [
+ABSTRACTS = {
+    "Quantum": [
         "Quantum computing utilizes qubits to solve problems intractable for classical computers.",
         "Superconducting qubits maintain coherence longer through error correction techniques.",
         "Topological qubits offer inherent fault tolerance via braiding anyons.",
         "Variational quantum eigensolvers optimize molecular energy calculations on NISQ devices.",
-        "Quantum supremacy has been demonstrated in random circuit sampling tasks."
-    ]
-
-    crispr_abstracts = [
+        "Quantum supremacy has been demonstrated in random circuit sampling tasks.",
+    ],
+    "CRISPR": [
         "CRISPR-Cas9 enables precise gene editing through bacterial adaptive immunity mechanisms.",
         "Base editors modify single DNA bases without creating double-strand breaks.",
         "Prime editors insert deletions and all 12 types of base substitutions in targeted genes.",
         "CRISPR screening identifies genetic determinants of cellular phenotypes at scale.",
-        "Epigenetic editing uses CRISPR to activate or repress gene expression reversibly."
-    ]
-
-    battery_abstracts = [
+        "Epigenetic editing uses CRISPR to activate or repress gene expression reversibly.",
+    ],
+    "Batteries": [
         "Solid-state batteries use ceramic or polymer electrolytes instead of liquid separators.",
         "Sulfur cathodes offer 1675 mAh/g capacity but suffer from polysulfide shuttle effects.",
         "Silicon anodes provide 4200 mAh/g capacity with significant volume expansion challenges.",
         "Lithium-metal batteries enable high energy density but face dendrite growth issues.",
-        "Garnet electrolytes combine high conductivity with mechanical strength for safety."
+        "Garnet electrolytes combine high conductivity with mechanical strength for safety.",
+    ],
+}
+
+
+def main():
+    print("=" * 70)
+    print("Crystalline Research Engine — Research Lattice Demo")
+    print("=" * 70)
+
+    documents = [
+        (topic, abstract)
+        for topic, abstracts in ABSTRACTS.items()
+        for abstract in abstracts
     ]
+    texts = [abstract for _, abstract in documents]
 
-    # Add all nodes to lattice
-    all_abstracts = quantum_abstracts + crispr_abstracts + battery_abstracts
-    
-    print(f"\nAdding {len(all_abstracts)} research abstracts to the lattice...")
-    print("-" * 70)
-    
-    # Embed all sentences at once for efficiency
-    try:
-        embeddings = embed_sentences(all_abstracts)
-    except RuntimeError as e:
-        print(f"\nWarning: {e}")
-        print("Using random embeddings instead.")
-        embeddings = np.random.randn(len(all_abstracts), 1536).astype(np.float32)
-    
-    for i, abstract in enumerate(all_abstracts):
-        if i < len(embeddings):
-            embedding = embeddings[i]
-        else:
-            embedding = None
-        
-        node_id = f"node_{i:03d}"
-        
-        # Use random embedding only when embedding is actually None
-        final_embedding = np.random.randn(1536).astype(np.float32) if embedding is None else embedding
-        node = KnowledgeNode(id=node_id, embedding=final_embedding)
-        
-        try:
-            lattice.add_node(node)
-            print(f"✓ Added {node_id}")
-        except KeyError as e:
-            print(f"✗ Duplicate node ID detected: {e}")
+    print(f"\nEmbedding {len(texts)} research abstracts...")
+    embeddings = embed_sentences(texts)
+    if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
+        raise RuntimeError(
+            f"Embedding backend returned {embeddings.shape}; "
+            f"expected {len(documents)} rows."
+        )
 
-    # Show edge distribution
-    print("-" * 70)
-    print(f"\nLattice Statistics:")
+    lattice = PhaseChangeLattice(baseline=0.4)
+    for index, ((topic, abstract), embedding) in enumerate(zip(documents, embeddings)):
+        node = KnowledgeNode(
+            id=f"node_{index:03d}",
+            embedding=embedding,
+        )
+        node.metadata.update({"topic": topic, "abstract": abstract})
+        lattice.add_node(node)
+
+    print(f"\nLattice statistics:")
     print(f"  Nodes: {len(lattice.nodes)}")
     print(f"  Edges: {len(lattice.edges)}")
-    
     if lattice.edges:
-        stiffnesses = list(lattice.edges.values())
-        print(f"  Edge stiffness range: [{min(stiffnesses):.3f}, {max(stiffnesses):.3f}]")
-        
-        # Count edges by similarity strength
-        strong_edges = sum(1 for s in stiffnesses if s > 0.5)
-        medium_edges = sum(1 for s in stiffnesses if 0.2 < s <= 0.5)
-        weak_edges = sum(1 for s in stiffnesses if -0.2 <= s <= 0.2)
-        repulsive_edges = sum(1 for s in stiffnesses if s < -0.2)
-        
-        print(f"  Strong edges (>0.5): {strong_edges}")
-        print(f"  Medium edges (0.2-0.5): {medium_edges}")
-        print(f"  Near-neutral (-0.2 to 0.2): {weak_edges}")
-        print(f"  Repulsive (<-0.2): {repulsive_edges}")
+        weights = list(lattice.edges.values())
+        print(f"  Edge stiffness range: [{min(weights):.3f}, {max(weights):.3f}]")
 
-    # Relax the lattice for a few steps
     print("\nRelaxing lattice (3 steps)...")
-    for step in range(1, 4):
+    for _ in range(3):
         lattice.relax_step()
-        if step < 4:
-            print(f"  Step {step}: Lattice position updated")
-    
-    # Query with acoustic engine
-    print("-" * 70)
-    print("\nQuerying the lattice for 'quantum' related content...")
-    
-    query_engine = AcousticQueryEngine(lattice)
-    # Use the same embedding backend and dimensionality as the indexed abstracts.
-    query_embedding = embed_sentences(
-        ["quantum computing and error correction"]
-    )[0]
-    origin_point = np.array([0.0, 0.0, 0.0])
-    result = query_engine.strike_query(query_embedding, origin_point, steps=20)
 
-    if result:
-        print(f"\nFound {len(result)} relevant nodes:")
-        for i, node in enumerate(result[:3], 1):
-            print(f"  {i}. Node '{node.id}': position={node.position}")
+    query_text = "quantum computing and error correction"
+    print(f"\nQuerying: {query_text!r}")
+    query_embedding = embed_sentences([query_text])[0]
+    results = AcousticQueryEngine(lattice).strike_query(
+        query_embedding,
+        np.zeros(3),
+        steps=20,
+    )
 
-    # Show lattice final state
-    print("-" * 70)
-    print("\nLattice Visualization State:")
-    
-    print("\nNode positions in lattice:")
-    for nid, node in sorted(lattice.nodes.items()):
-        print(f"  {nid}: position={node.position}")
+    print(f"\nTop {min(3, len(results))} matching nodes:")
+    for rank, node in enumerate(results[:3], start=1):
+        print(f"  {rank}. {node.id} [{node.metadata['topic']}] — amplitude {node.amplitude:.4f}")
 
-    print("\n" + "=" * 70)
-    print("Demo completed successfully!")
+    print("\nDemo completed.")
     print("=" * 70)
 
 
