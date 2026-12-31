@@ -149,14 +149,24 @@ def evaluate_synthesis(
     )
 
     evidence_by_id = {row["evidence_id"]: row for row in synthesis["evidence"]}
-    supported = contradicted = unverified = 0
+    supported = contradicted = qualified = insufficient = unrelated = unverified = 0
+    conflicting = 0
     for evidence_id in answer_ids:
         citations = store.list_citations_for_evidence(evidence_id)
         statuses = {row["verification_status"] for row in citations}
-        if "supported" in statuses:
-            supported += 1
+        if "supported" in statuses and "contradicted" in statuses:
+            conflicting += 1
+            contradicted += 1
         elif "contradicted" in statuses:
             contradicted += 1
+        elif "supported" in statuses:
+            supported += 1
+        elif "qualified" in statuses:
+            qualified += 1
+        elif "insufficient" in statuses:
+            insufficient += 1
+        elif "unrelated" in statuses:
+            unrelated += 1
         else:
             unverified += 1
 
@@ -208,6 +218,10 @@ def evaluate_synthesis(
         "answer_source_support_rate": supported / float(len(answer_ids)) if answer_ids else 0.0,
         "answer_supported_evidence_count": supported,
         "answer_contradicted_evidence_count": contradicted,
+        "answer_conflicting_evidence_count": conflicting,
+        "answer_qualified_evidence_count": qualified,
+        "answer_insufficient_evidence_count": insufficient,
+        "answer_unrelated_evidence_count": unrelated,
         "answer_unverified_evidence_count": unverified,
         "finding_link_validity": finding_link_validity,
         "answer_evidence_precision": answer_precision,
