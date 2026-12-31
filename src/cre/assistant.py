@@ -173,8 +173,15 @@ class ResearchAssistant:
         top_k: int = 10,
         min_score: float = 0.0,
         ocr: bool = False,
+        timeout: float = 15.0,
+        max_bytes: int = 20 * 1024 * 1024,
+        max_pages: int = 1000,
+        ocr_language: str = "eng",
     ):
-        ingestion = self.ingest_sources(sources, ocr=ocr)
+        ingestion = self.ingest_sources(
+            sources, ocr=ocr, timeout=timeout, max_bytes=max_bytes,
+            max_pages=max_pages, ocr_language=ocr_language,
+        )
         if not ingestion["documents"]:
             return {
                 "status": "insufficient_evidence",
