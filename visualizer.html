@@ -355,6 +355,7 @@
       $('edge-legend').style.display=currentMode==='research'?'block':'none';
       window.visualizerMode=currentMode;
       window.visualizerLayoutSteps=0;
+      window.visualizerInitialPositions=nodeRecords.map(n=>({id:n.id,position:n.position.toArray()}));
       window.visualizerGraphSnapshot=()=>({
         mode:currentMode,
         nodes:nodeRecords.map(n=>({id:n.id,type:n.type,position:n.position.toArray()})),
