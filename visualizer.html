@@ -365,7 +365,7 @@
       }else{
         const edgeHits=raycaster.intersectObjects(edgeRecords.filter(e=>e.line.visible).map(e=>e.line),false);
         if(edgeHits.length){const edge=edgeRecords[edgeHits[0].object.userData.edgeIndex];setEdgeSelection(edge);return;}
-        const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(raycaster.ray,new THREE.Vector3());
+        const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),point=raycaster.ray.intersectPlane(plane,new THREE.Vector3());
         if(point)showRipple(point);setSelection(null);
       }
     }
