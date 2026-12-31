@@ -102,6 +102,17 @@ def test_citation_generation_detects_modified_original_source_bytes(tmp_path):
     assert summary.citations_with_integrity_errors == 1
     assert citation["integrity_status"] == "source_hash_mismatch"
 
+    with sqlite3.connect(store.database_path) as db:
+        db.execute(
+            "UPDATE documents SET original_content = ? WHERE document_id = ?",
+            (document.original_content, document.document_id),
+        )
+    repaired = generate_citations_for_claim(store, claim.claim_id)
+    refreshed = store.list_citations_for_claim(claim.claim_id)[0]
+    assert repaired.citations_integrity_passed == 1
+    assert refreshed["integrity_status"] == "stored_source_match"
+    assert refreshed["verification_status"] == "unverified"
+
 
 def test_citation_generation_detects_modified_extracted_passage(tmp_path):
     document, store, claim = _stored_claim(tmp_path)
