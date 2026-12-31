@@ -211,8 +211,6 @@ def main():
     print("Visualizer browser smoke test passed.")
 
 
-if __name__ == "__main__":
-    main()
 
 
 
@@ -386,3 +384,8 @@ def test_research_evidence_mode_renders_signed_relationships_and_inspection():
         assert not page_errors, "Page errors: " + "; ".join(page_errors)
         assert not console_errors, "Console errors: " + "; ".join(console_errors)
         browser.close()
+
+
+if __name__ == "__main__":
+    main()
+    test_research_evidence_mode_renders_signed_relationships_and_inspection()
