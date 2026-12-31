@@ -72,6 +72,9 @@ venv.bak/
 Temp/
 *.log
 
+# Node dependencies
+node_modules/
+
 # Python
 *.pyc
 .pytest_cache/
