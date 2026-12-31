@@ -5,7 +5,7 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 ## 1. Define the research-graph contract
 - [x] Inspect the current database models, claim/evidence/citation relationships, support assessments, and visualizer input schema.
 - [x] Define the initial versioned graph contract and node/edge semantics (below).
-- [ ] Preserve source IDs, passage IDs, exact offsets/text, citation metadata, assessment method/status, and available confidence in the concrete schema.
+- [x] Preserve source IDs, passage IDs, exact offsets/text, citation metadata, assessment method/status, and available confidence in the concrete schema.
 - [x] Define strict semantics: edges come only from persisted `claim_evidence` relations and citation records; never infer support or contradiction from embedding similarity.
 - [x] Distinguish source-integrity checks from model support assessments; model verdicts are fallible and are not proof. There is currently no persisted claim-to-claim contradiction table.
 - [x] Decide deterministic 3D positioning and layout metadata so exports are reproducible and usable by the existing visualizer.
@@ -20,11 +20,11 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 - **Layout:** export deterministic initial 3D positions derived from namespaced stable node IDs, plus a `signed-force-v1` layout descriptor. In research mode, support and provenance edges attract with different strengths; contradiction edges repel. A fixed solver seed and bounded iteration/time settings make the initial arrangement reproducible. Layout forces are visual encoding only, never evidence scores.
 
 ## 2. Implement the export command
-- [ ] Add `cre-research export-lattice` that reads the existing research database without modifying it.
-- [ ] Export claims, evidence, sources, and eligible typed relationships to a versioned JSON file.
-- [ ] Include export/corpus metadata and schema version; keep stable IDs across repeated exports.
-- [ ] Add filtering options for corpus, claim/evidence scope, and relationship status where supported.
-- [ ] Fail clearly on missing databases, invalid relationships, unsupported schema versions, or incomplete provenance; never silently fabricate links.
+- [x] Add `cre-research export-lattice` that reads the existing research database without modifying it.
+- [x] Export claims, evidence, sources, and eligible typed relationships to a versioned JSON file.
+- [x] Include export/corpus metadata and schema version; keep stable IDs across repeated exports.
+- [x] Add document-level corpus filtering that retains linked evidence and provenance sources; preserve all relationship states by default.
+- [x] Fail clearly on missing databases, unsupported database schemas, malformed stored JSON, and output/database collisions; preserve incomplete provenance as unassessed and never fabricate links.
 
 ## 3. Add a research-evidence visualizer mode
 - [ ] Preserve the current exploratory embedding-similarity mode unchanged.
