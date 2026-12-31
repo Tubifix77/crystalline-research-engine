@@ -39,11 +39,11 @@
   - [x] Aggregate verifier verdicts, confidence, rationale, and conflicting evidence for each claim; preserve model/prompt/raw-response audit records.
 
 ## 4. Research analysis and synthesis
-- [ ] Retrieve relevant evidence across the corpus and answer questions using that evidence.
+- [x] Retrieve relevant evidence across the corpus and answer questions using that evidence.
   - [x] Build a provenance-aware semantic evidence index with exact passage context, linked claims/citations, embedding-model provenance, and stale-index protection.
-  - [ ] Build evidence-grounded question answering and synthesis over retrieved passages.
-- [ ] Identify agreements, contradictions, research gaps, dependencies, and competing explanations.
-- [ ] Produce balanced synthesis with uncertainty and limitations clearly stated; do not present similarity links as verified evidence relationships.
+  - [x] Build evidence-grounded question answering and synthesis over retrieved passages; validate answer references and persist the retrieved evidence snapshot.
+- [x] Identify agreements, contradictions, research gaps, dependencies, and competing explanations through structured, evidence-linked findings.
+- [x] Produce balanced synthesis with uncertainty and limitations clearly stated; similarity scores remain retrieval signals, never verified evidence relationships.
 
 ## 5. Research assistant experience and readiness
 - [ ] Provide a usable workflow to ingest sources, ask questions, inspect citations, and explore evidence relationships.
