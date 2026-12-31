@@ -616,3 +616,124 @@ def test_ocr_attempt_with_no_text_is_preserved_in_provenance(monkeypatch):
     assert document.metadata["ocr"]["text_recovered"] is False
     assert document.metadata["page_extraction"][0]["status"] == "no_text_after_ocr"
     assert document.extraction_status == "partial"
+
+
+def test_claim_evidence_and_methods_are_stored_with_exact_source_provenance(tmp_path):
+    raw = b"Results: the treatment reduced mortality by 12% in a randomized trial."
+    document = ingest_bytes(raw, "file:///trial.txt", filename="trial.txt")
+    span = document.spans[0]
+    store = SQLiteSourceStore(str(tmp_path / "claims.sqlite3"))
+    extraction_id = store.save(document)
+
+    run = ExtractionRun.create(
+        "claim_evidence_extraction", "structured-json",
+        provider="test-provider", model="test-model", prompt_version="claims-v1",
+        configuration={"temperature": 0},
+    )
+    store.save_extraction_run(run)
+
+    claim = ClaimRecord.from_text(
+        "The treatment reduced mortality by 12%.",
+        span.span_id,
+        run.run_id,
+        claim_type="empirical",
+        attributes={"outcome": "mortality", "effect": "12%"},
+    )
+    quote = "the treatment reduced mortality by 12%"
+    start = document.extracted_text.index(quote)
+    evidence = EvidenceRecord.from_span(
+        span, run.run_id, quote_text=quote,
+        char_start=start, char_end=start + len(quote),
+        evidence_type="result",
+    )
+    link = ClaimEvidenceLink.create(
+        claim.claim_id, evidence.evidence_id, run.run_id,
+        stance="supports", confidence=0.94,
+        rationale="The passage reports the same outcome and effect size.",
+    )
+    method = ResearchMethod.from_text(
+        "Randomized controlled trial", span.span_id, run.run_id,
+        method_type="experimental",
+        description="Participants were assigned to treatment and control groups.",
+    )
+    method_link = ClaimMethodLink.create(
+        claim.claim_id, method.method_id, run.run_id, relation_type="evaluated_by"
+    )
+
+    store.save_claim(claim)
+    store.save_evidence(evidence)
+    store.link_claim_evidence(link)
+    store.save_method(method)
+    store.link_claim_method(method_link)
+    store.update_extraction_run(run.run_id, "completed")
+
+    claims = store.list_claims_for_document(document.document_id)
+    evidence_rows = store.list_evidence_for_claim(claim.claim_id)
+    methods = store.list_methods_for_document(document.document_id)
+    method_links = store.list_claim_methods(claim.claim_id)
+
+    assert len(claims) == 1
+    assert claims[0]["origin_span_id"] == span.span_id
+    assert claims[0]["attributes"]["effect"] == "12%"
+    assert len(evidence_rows) == 1
+    assert evidence_rows[0]["quote_text"] == quote
+    assert document.extracted_text[
+        evidence_rows[0]["char_start"]:evidence_rows[0]["char_end"]
+    ] == quote
+    assert evidence_rows[0]["span_id"] == span.span_id
+    assert evidence_rows[0]["document_id"] == document.document_id
+    assert evidence_rows[0]["stance"] == "supports"
+    assert evidence_rows[0]["confidence"] == 0.94
+    assert len(methods) == 1
+    assert methods[0]["name"] == "Randomized controlled trial"
+    assert methods[0]["origin_span_id"] == span.span_id
+    assert method_links[0]["relation_type"] == "evaluated_by"
+    assert store.get_extraction_run(run.run_id)["status"] == "completed"
+    assert extraction_id
+
+
+def test_evidence_quotes_must_match_their_anchored_source_offsets(tmp_path):
+    document = ingest_bytes(
+        b"The result was statistically significant.",
+        "file:///result.txt", filename="result.txt",
+    )
+    store = SQLiteSourceStore(str(tmp_path / "bad-evidence.sqlite3"))
+    store.save(document)
+    run = ExtractionRun.create("claim_evidence_extraction", "test")
+    store.save_extraction_run(run)
+    span = document.spans[0]
+
+    evidence = EvidenceRecord.from_span(
+        span, run.run_id, quote_text="fabricated quotation",
+        char_start=span.char_start, char_end=span.char_start + len("fabricated quotation"),
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        store.save_evidence(evidence)
+
+
+def test_claim_and_method_ids_are_deterministic_within_a_run():
+    run = ExtractionRun.create("claim_evidence_extraction", "test")
+    claim_a = ClaimRecord.from_text("A result is robust.", "span-1", run.run_id)
+    claim_b = ClaimRecord.from_text(" A   result is robust. ", "span-1", run.run_id)
+    other_run = ExtractionRun.create("claim_evidence_extraction", "test")
+    claim_other_run = ClaimRecord.from_text("A result is robust.", "span-1", other_run.run_id)
+    method_a = ResearchMethod.from_text("Randomized trial", "span-1", run.run_id)
+    method_b = ResearchMethod.from_text(" Randomized   trial ", "span-1", run.run_id)
+
+    assert claim_a.claim_id == claim_b.claim_id
+    assert claim_a.claim_id != claim_other_run.claim_id
+    assert method_a.method_id == method_b.method_id
+
+
+def test_claim_evidence_record_validation_rejects_invalid_relationships():
+    with pytest.raises(ValueError, match="stance"):
+        ClaimEvidenceLink.create("claim", "evidence", "run", stance="maybe")
+    with pytest.raises(ValueError, match="confidence"):
+        ClaimEvidenceLink.create(
+            "claim", "evidence", "run", stance="supports", confidence=1.5
+        )
+    with pytest.raises(ValueError, match="offsets"):
+        EvidenceRecord(
+            evidence_id="evidence", span_id="span", extraction_run_id="run",
+            quote_text="quote", char_start=5, char_end=8,
+        )
