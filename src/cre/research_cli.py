@@ -6,6 +6,11 @@ import json
 import sys
 
 from .assistant import ResearchAssistant
+from .evaluation import (
+    evaluate_citation_integrity, evaluate_retrieval, evaluate_synthesis,
+    load_research_evaluation_dataset,
+)
+from .retrieval import ResearchRetriever
 
 
 def _parser():
@@ -51,6 +56,14 @@ def _parser():
 
     listing = commands.add_parser("list", help="list recent persisted research syntheses")
     listing.add_argument("--limit", type=int, default=20)
+
+    evaluate = commands.add_parser("evaluate", help="measure retrieval, citation, and synthesis traceability")
+    evaluate.add_argument("--dataset", required=True, help="JSON evaluation dataset")
+    evaluate.add_argument("--top-k", type=int, default=5)
+    evaluate.add_argument("--min-score", type=float, default=0.0)
+    evaluate.add_argument("--claim-id", action="append", default=[])
+    evaluate.add_argument("--synthesis-id")
+    evaluate.add_argument("--synthesis-case-id")
 
     workflow = commands.add_parser(
         "workflow",
@@ -104,6 +117,40 @@ def main(argv=None) -> int:
                 raise ValueError("unknown evidence record: %s" % args.evidence_id)
         elif args.command == "list":
             result = assistant.list_syntheses(limit=args.limit)
+        elif args.command == "evaluate":
+            dataset = load_research_evaluation_dataset(args.dataset)
+            result = {
+                "retrieval": evaluate_retrieval(
+                    ResearchRetriever(assistant.store), dataset["retrieval_cases"],
+                    k=args.top_k, min_score=args.min_score,
+                )
+            }
+            if args.claim_id:
+                result["citations"] = evaluate_citation_integrity(
+                    assistant.store, args.claim_id
+                )
+            if args.synthesis_id:
+                synthesis_case = None
+                if args.synthesis_case_id:
+                    synthesis_case = next(
+                        (case for case in dataset.get("synthesis_cases", [])
+                         if case.get("case_id") == args.synthesis_case_id),
+                        None,
+                    )
+                    if synthesis_case is None:
+                        raise ValueError("unknown synthesis evaluation case: %s" % args.synthesis_case_id)
+                result["synthesis"] = evaluate_synthesis(
+                    assistant.store,
+                    args.synthesis_id,
+                    expected_answer_evidence=(
+                        synthesis_case.get("expected_answer_evidence")
+                        if synthesis_case else None
+                    ),
+                    expected_finding_types=(
+                        synthesis_case.get("expected_finding_types")
+                        if synthesis_case else None
+                    ),
+                )
         elif args.command == "workflow":
             result = assistant.run_workflow(
                 args.sources,
