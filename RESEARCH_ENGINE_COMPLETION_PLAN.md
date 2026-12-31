@@ -40,6 +40,8 @@
 
 ## 4. Research analysis and synthesis
 - [ ] Retrieve relevant evidence across the corpus and answer questions using that evidence.
+  - [x] Build a provenance-aware semantic evidence index with exact passage context, linked claims/citations, embedding-model provenance, and stale-index protection.
+  - [ ] Build evidence-grounded question answering and synthesis over retrieved passages.
 - [ ] Identify agreements, contradictions, research gaps, dependencies, and competing explanations.
 - [ ] Produce balanced synthesis with uncertainty and limitations clearly stated; do not present similarity links as verified evidence relationships.
 
