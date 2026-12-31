@@ -70,7 +70,29 @@ The visualizer displays the export's embedding provenance in its header. Semanti
 
 The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
 
-### Research source ingestion API\n\nThe ingestion layer is separate from embeddings and the visualization lattice. It accepts local PDF, HTML, Markdown, and plain-text files, plus public HTTP/HTTPS URLs serving those formats. URL fetching validates destinations and redirects, rejects non-public IP ranges and non-standard ports, applies a timeout, and caps response size. PDF extraction uses pypdf and preserves page numbers. Scanned-PDF OCR is not yet implemented. Markdown passages retain heading paths. Every document is identified by its raw-content SHA-256, and every passage has a stable ID plus zero-based, end-exclusive character offsets into the stored extracted text.\n\n```python\nfrom cre import SQLiteSourceStore, ingest_file, ingest_url\n\nsource_path = "papers/example.pdf"\ndocument = ingest_file(source_path)\nstore = SQLiteSourceStore("research.sqlite3")\nstore.save(document)\n\n# URLs are fetched with redirect validation and a bounded response size.\nremote = ingest_url("https://example.org/research-paper.pdf")\nstore.save(remote)\n\nfor passage in store.list_passages(document.document_id):\n    print(passage["span_id"], passage["page_number"], passage["text"])\n```\n\nThe SQLite store keeps original bytes separate from versioned extraction outputs and passage records. `SourceDocument` carries the original bytes into `store.save(document)`, so URL ingestion does not require fetching the source a second time. Identical content found at multiple locations is represented once with multiple source-location records. A future extractor version can add a new extraction and passage set without overwriting the old one. Empty or partially extractable sources carry explicit warnings. These records are intended to become the stable source layer for later claims, evidence, citations, and analysis; they are not themselves claims or verified evidence.\n\n### Option 2: Full Demo
+### Research source ingestion API
+
+The ingestion layer is separate from embeddings and the visualization lattice. It accepts local PDF, HTML, Markdown, and plain-text files, plus public HTTP/HTTPS URLs serving those formats. URL fetching validates destinations and redirects, rejects non-public IP ranges and non-standard ports, applies a timeout, and caps response size. PDF extraction uses pypdf and preserves page numbers. Scanned-PDF OCR is not yet implemented. Markdown passages retain heading paths. Every document is identified by its raw-content SHA-256, and every passage has a stable ID plus zero-based, end-exclusive character offsets into the stored extracted text.
+
+```python
+from cre import SQLiteSourceStore, ingest_file, ingest_url
+
+source_path = "papers/example.pdf"
+document = ingest_file(source_path)
+store = SQLiteSourceStore("research.sqlite3")
+store.save(document)
+
+# URLs are fetched with redirect validation and a bounded response size.
+remote = ingest_url("https://example.org/research-paper.pdf")
+store.save(remote)
+
+for passage in store.list_passages(document.document_id):
+    print(passage["span_id"], passage["page_number"], passage["text"])
+```
+
+The SQLite store keeps original bytes separate from versioned extraction outputs and passage records. `SourceDocument` carries the original bytes into `store.save(document)`, so URL ingestion does not require fetching the source a second time. Identical content found at multiple locations is represented once with multiple source-location records. A future extractor version can add a new extraction and passage set without overwriting the old one. Empty or partially extractable sources carry explicit warnings. These records are intended to become the stable source layer for later claims, evidence, citations, and analysis; they are not themselves claims or verified evidence.
+
+### Option 2: Full Demo
 
 ```bash
 python demo.py
@@ -94,7 +116,9 @@ save_lattice_state(lattice, "lattice_state.json")
 
 ### Module Architecture
 
-- **`ingestion.py`** - Source document normalization and stable passage extraction\n- **`source_store.py`** - SQLite persistence for original source bytes, source locations, versioned extractions, and passages\n- **`core_storage.py`** - Lattice data structures and persistence
+- **`ingestion.py`** - Source document normalization and stable passage extraction
+- **`source_store.py`** - SQLite persistence for original source bytes, source locations, versioned extractions, and passages
+- **`core_storage.py`** - Lattice data structures and persistence
 - **`embedding.py`** - Concept embedding and similarity calculations
 - **`interface.py`** - Radial semantic-query scoring over lattice nodes
 - **`ingestion_security.py`** - Structural validation of citation digest lists (not source authentication)
@@ -125,7 +149,9 @@ Tests verify:
 crystalline-research-engine/
 ├── src/cre/                 # Python modules
 │   ├── __init__.py
-│   ├── ingestion.py         # Source and passage extraction\n│   ├── source_store.py      # Original source and extraction persistence\n│   ├── core_storage.py      # Lattice data models
+│   ├── ingestion.py         # Source and passage extraction
+│   ├── source_store.py      # Original source and extraction persistence
+│   ├── core_storage.py      # Lattice data models
 │   ├── embedding.py         # Concept embeddings
 │   ├── interface.py         # HTML integration
 │   ├── ingestion_security.py
