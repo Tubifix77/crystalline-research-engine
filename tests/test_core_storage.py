@@ -34,8 +34,24 @@ def test_add_node_and_edge():
     lattice.add_node(a)
     lattice.add_node(b)
     assert ("a", "b") in lattice.edges
-    # Similarity > 0.5 should create an edge (new threshold), but similarity is still 0.9 so it matches
-    assert lattice.edges[("a", "b")] == float(np.dot(a.embedding, b.embedding)) - 0.72
+    # The edge weight is cosine similarity (1.0), minus the 0.72 cutoff.
+    assert lattice.edges[("a", "b")] == pytest.approx(1.0 - 0.72)
+
+
+def test_edge_similarity_is_invariant_to_embedding_magnitude():
+    lattice = PhaseChangeLattice(baseline=0.8)
+    lattice.add_node(KnowledgeNode(id="unit", embedding=np.array([1.0, 0.0])))
+    lattice.add_node(KnowledgeNode(id="scaled", embedding=np.array([25.0, 0.0])))
+
+    assert lattice.edges[("scaled", "unit")] == pytest.approx(0.2)
+
+
+def test_zero_embedding_does_not_create_semantic_edges():
+    lattice = PhaseChangeLattice(baseline=-0.5)
+    lattice.add_node(KnowledgeNode(id="zero-a", embedding=np.zeros(2)))
+    lattice.add_node(KnowledgeNode(id="zero-b", embedding=np.zeros(2)))
+
+    assert lattice.edges == {}
 
 
 def test_relax_step_energy_decreases():

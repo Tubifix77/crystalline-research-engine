@@ -85,8 +85,15 @@ def main():
                 motion.click()
                 expect(motion).to_have_attribute("aria-pressed", "false")
         page.get_by_role("button", name="Reset view").click()
+        connected_ids = set()
+        for edge_key in lattice_state["edges"]:
+            endpoints = edge_key.replace("->", "→").split("→")
+            if len(endpoints) == 2:
+                connected_ids.update(endpoint.strip() for endpoint in endpoints)
         visible_nodes = []
         for node in lattice_state["nodes"]:
+            if node["id"] not in connected_ids:
+                continue
             node_x, node_y = project_node_to_viewport(
                 lattice_state, node, 1440, 900
             )
@@ -98,6 +105,11 @@ def main():
         page.mouse.click(node_x, node_y)
         expect(page.locator("#inspector")).to_be_visible()
         expect(page.locator("#inspect-id")).to_have_text(selected_node["id"])
+        page.wait_for_function(
+            "() => Array.isArray(window.visualizerRippledNodeIds) && window.visualizerRippledNodeIds.length > 1"
+        )
+        ripple_nodes = page.evaluate("window.visualizerRippledNodeIds")
+        assert selected_node["id"] in ripple_nodes
         page.keyboard.press("Escape")
         expect(page.locator("#inspector")).to_be_hidden()
 

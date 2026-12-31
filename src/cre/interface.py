@@ -50,7 +50,14 @@ class AcousticQueryEngine:
             for node in self.lattice.nodes.values():
                 dist = np.linalg.norm(node.position - origin_point)
                 if abs(dist - wave_radius) <= band_width:
-                    resonance = max(0.0, float(np.dot(query_embedding, node.embedding)))
+                    query_norm = float(np.linalg.norm(query_embedding))
+                    node_norm = float(np.linalg.norm(node.embedding))
+                    denominator = query_norm * node_norm
+                    resonance = (
+                        max(0.0, float(np.dot(query_embedding, node.embedding) / denominator))
+                        if denominator > 0
+                        else 0.0
+                    )
                     attenuation = 1.0 / (1.0 + 0.2 * dist)
                     node.amplitude += resonance * attenuation
 

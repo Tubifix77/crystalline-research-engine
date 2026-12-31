@@ -27,6 +27,37 @@ def test_query_returns_sorted_nodes():
     assert amps == sorted(amps, reverse=True)
 
 
+def test_query_resonance_is_invariant_to_embedding_magnitude():
+    lattice = PhaseChangeLattice()
+    lattice.add_node(
+        KnowledgeNode(id="unit", embedding=np.array([1.0, 0.0]), position=np.zeros(3))
+    )
+    lattice.add_node(
+        KnowledgeNode(id="scaled", embedding=np.array([20.0, 0.0]), position=np.zeros(3))
+    )
+
+    results = AcousticQueryEngine(lattice).strike_query(
+        np.array([5.0, 0.0]), np.zeros(3), steps=1
+    )
+
+    assert results[0].amplitude == pytest.approx(results[1].amplitude)
+    assert results[0].amplitude == pytest.approx(1.0)
+
+
+def test_zero_query_embedding_has_zero_resonance():
+    lattice = PhaseChangeLattice()
+    node = KnowledgeNode(
+        id="node", embedding=np.array([1.0, 0.0]), position=np.zeros(3)
+    )
+    lattice.add_node(node)
+
+    AcousticQueryEngine(lattice).strike_query(
+        np.zeros(2), np.zeros(3), steps=1
+    )
+
+    assert node.amplitude == 0.0
+
+
 def test_query_rejects_invalid_steps_and_dimensions():
     lattice = PhaseChangeLattice()
     lattice.add_node(

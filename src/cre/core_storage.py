@@ -97,9 +97,19 @@ class PhaseChangeLattice:
                     f"received {node.embedding.size}"
                 )
 
+        node_norm = float(np.linalg.norm(node.embedding))
         for other_id, other_node in self.nodes.items():
-            similarity = float(np.dot(node.embedding, other_node.embedding))
-            if similarity > self.baseline:
+            other_norm = float(np.linalg.norm(other_node.embedding))
+            denominator = node_norm * other_norm
+            # Cosine similarity is scale-invariant. A zero vector has no
+            # direction, so it cannot establish a semantic relationship.
+            similarity = (
+                float(np.dot(node.embedding, other_node.embedding) / denominator)
+                if denominator > 0
+                else 0.0
+            )
+            similarity = float(np.clip(similarity, -1.0, 1.0))
+            if denominator > 0 and similarity > self.baseline:
                 key = (node.id, other_id) if node.id < other_id else (other_id, node.id)
                 self.edges[key] = similarity - self.baseline
         self.nodes[node.id] = node
