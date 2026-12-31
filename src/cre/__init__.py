@@ -12,6 +12,10 @@ The public API is intentionally small; see the individual modules for implementa
 
 from .core_storage import PhaseChangeLattice, KnowledgeNode
 from .assistant import ResearchAssistant
+from .evaluation import (
+    EvaluationDatasetError, evaluate_citation_integrity, evaluate_retrieval,
+    evaluate_synthesis, load_research_evaluation_dataset,
+)
 from .ingestion_security import TopologicalGate
 from .interface import AcousticQueryEngine
 from .ingestion import (
@@ -40,6 +44,11 @@ from .research_records import (
 
 __all__ = [
     "ResearchAssistant",
+    "EvaluationDatasetError",
+    "load_research_evaluation_dataset",
+    "evaluate_retrieval",
+    "evaluate_citation_integrity",
+    "evaluate_synthesis",
     "PhaseChangeLattice",
     "KnowledgeNode",
     "TopologicalGate",
