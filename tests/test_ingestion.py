@@ -63,12 +63,16 @@ def test_html_extraction_omits_semantic_and_class_marked_boilerplate():
     <main><article>
       <h1>Programmable metamaterials</h1>
       <p>Active unit cells enable tunable mechanical responses.</p>
+      <section class="research-banner search-analysis">
+        <p>Research on adaptive structures reveals a coupled response.</p>
+      </section>
     </article></main>
     <footer><p>Copyright notice</p></footer>
     </body></html>"""
     document = ingest_bytes(raw, "file:///paper.html", filename="paper.html")
 
     assert "Active unit cells enable tunable mechanical responses." in document.extracted_text
+    assert "Research on adaptive structures reveals a coupled response." in document.extracted_text
     for boilerplate in (
         "Skip to main content", "Home", "Login", "We use cookies.",
         "Related articles", "Hidden overlay text", "Copyright notice",
