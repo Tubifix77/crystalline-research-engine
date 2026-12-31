@@ -237,11 +237,11 @@ def _ocr_pdf_page(raw: bytes, page_index: int, language: str) -> str:
         bitmap = page.render(scale=2)
         image = bitmap.to_pil()
         return pytesseract.image_to_string(image, lang=language)
-    except getattr(pytesseract, "TesseractNotFoundError", RuntimeError) as error:
-        raise IngestionError(
-            "Tesseract OCR executable was not found; install Tesseract and ensure it is on PATH"
-        ) from error
     except Exception as error:
+        if type(error).__name__ == "TesseractNotFoundError":
+            raise IngestionError(
+                "Tesseract OCR executable was not found; install Tesseract and ensure it is on PATH"
+            ) from error
         raise IngestionError("OCR failed on PDF page %d: %s" % (page_index + 1, error)) from error
     finally:
         for resource in (image, bitmap, page, pdf):
