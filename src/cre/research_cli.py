@@ -40,6 +40,9 @@ def _parser():
     verify.add_argument("--model-version")
 
     commands.add_parser("index", help="build or refresh the semantic evidence index")
+    backup = commands.add_parser("backup", help="create a consistent SQLite workspace backup")
+    backup.add_argument("--output", required=True)
+    commands.add_parser("check", help="check SQLite page integrity and foreign-key consistency")
 
     ask = commands.add_parser("ask", help="answer a research question from the indexed evidence corpus")
     ask.add_argument("query")
@@ -102,6 +105,10 @@ def main(argv=None) -> int:
             )
         elif args.command == "index":
             result = assistant.build_index()
+        elif args.command == "backup":
+            result = {"backup_path": assistant.store.backup_to(args.output)}
+        elif args.command == "check":
+            result = assistant.store.integrity_check()
         elif args.command == "ask":
             result = assistant.ask(
                 args.query, args.model, top_k=args.top_k,
