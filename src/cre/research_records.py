@@ -131,6 +131,8 @@ class ClaimRecord:
     def __post_init__(self):
         if not self.text.strip() or not self.normalized_text:
             raise ValueError("claim text must be non-empty")
+        if not self.origin_span_id or not self.extraction_run_id:
+            raise ValueError("claim origin span and extraction run are required")
         if self.claim_type not in CLAIM_TYPES:
             raise ValueError("unsupported claim type: %s" % self.claim_type)
         if self.normalized_text != normalize_research_text(self.text):
@@ -199,8 +201,12 @@ class EvidenceRecord:
         )
 
     def __post_init__(self):
-        if not self.quote_text:
+        if not isinstance(self.quote_text, str) or not self.quote_text:
             raise ValueError("evidence quote must be non-empty")
+        if not self.span_id or not self.extraction_run_id:
+            raise ValueError("evidence source span and extraction run are required")
+        if type(self.char_start) is not int or type(self.char_end) is not int:
+            raise ValueError("evidence offsets must be integers")
         if self.char_start < 0 or self.char_end <= self.char_start:
             raise ValueError("evidence offsets must be a non-empty range")
         if self.char_end - self.char_start != len(self.quote_text):
@@ -295,6 +301,8 @@ class ResearchMethod:
     def __post_init__(self):
         if not self.name.strip() or not self.normalized_name:
             raise ValueError("method name must be non-empty")
+        if not self.origin_span_id or not self.extraction_run_id:
+            raise ValueError("method origin span and extraction run are required")
         if self.method_type not in METHOD_TYPES:
             raise ValueError("unsupported research method type: %s" % self.method_type)
         if self.normalized_name != normalize_research_text(self.name):
