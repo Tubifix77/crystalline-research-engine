@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
@@ -32,8 +33,21 @@ class SQLiteSourceStore:
         connection.row_factory = sqlite3.Row
         return connection
 
+    def _connect_transaction(self):
+        """Provide a transaction context while ensuring connection cleanup."""
+        connection = self._connect()
+        class Transaction:
+            def __enter__(self_inner):
+                return connection.__enter__()
+            def __exit__(self_inner, exc_type, exc_value, traceback):
+                try:
+                    return connection.__exit__(exc_type, exc_value, traceback)
+                finally:
+                    connection.close()
+        return Transaction()
+
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with closing(self._connect()) as db, self._connect_transaction() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS schema_info (version INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS documents (
