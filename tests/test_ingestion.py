@@ -491,3 +491,22 @@ def test_ingest_many_applies_local_size_limits(tmp_path):
     assert result.succeeded == 0
     assert result.failed == 1
     assert "size limit" in result.failures[0].message
+
+
+def test_ocr_language_changes_create_distinct_extraction_records(tmp_path, monkeypatch):
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    monkeypatch.setattr(ingestion, "_ocr_pdf_page", lambda *args: "Same OCR text.")
+    raw = buffer.getvalue()
+
+    english = ingest_bytes(raw, "file:///scan.pdf", filename="scan.pdf", ocr=True, ocr_language="eng")
+    german = ingest_bytes(raw, "file:///scan.pdf", filename="scan.pdf", ocr=True, ocr_language="deu")
+    store = SQLiteSourceStore(str(tmp_path / "ocr.sqlite3"))
+    english_id = store.save(english)
+    german_id = store.save(german)
+
+    assert english.document_id == german.document_id
+    assert english_id != german_id
+    assert len(store.list_extractions(english.document_id)) == 2
