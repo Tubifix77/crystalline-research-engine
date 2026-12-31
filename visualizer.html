@@ -18,6 +18,10 @@
     .eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8da8d9;font-weight:700}
     h1{font-size:15px;letter-spacing:.035em;margin:3px 0 0;font-weight:650}
     #status{padding:11px 14px;display:flex;gap:18px;align-items:center;color:#c5d3ef;font-size:12px}
+    #provenance{display:block;margin-top:7px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;color:#c6d5f1;font-size:10px;letter-spacing:.035em;overflow-wrap:anywhere}
+    #provenance.semantic{border-color:#397e65;background:#123327;color:#9be2bd}
+    #provenance.nonsemantic{border-color:#9c6a37;background:#392716;color:#ffd09a}
+    #provenance.unknown{border-color:#8b7442;background:#302a1c;color:#e8d39e}
     .stat strong{display:block;color:#fff;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
     #toolbar{position:fixed;z-index:4;top:18px;right:20px;display:flex;gap:7px;transform:translateY(78px)}
     .tool{border:1px solid var(--line);background:rgba(13,23,44,.88);padding:8px 11px;border-radius:8px;font-size:12px;color:#dce7ff}
@@ -64,7 +68,7 @@
 <body>
   <main id="stage" aria-label="Interactive three-dimensional knowledge lattice"></main>
   <header id="topbar">
-    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span style="color:#7f9dce">/ Explorer</span></h1></div>
+    <div id="brand" class="glass"><div class="eyebrow">Crystalline Research Engine</div><h1>Knowledge Lattice <span style="color:#7f9dce">/ Explorer</span></h1><div id="provenance" class="unknown" role="status" aria-live="polite">Embedding provenance unknown</div></div>
     <div id="status" class="glass" aria-live="polite">
       <div class="stat"><strong id="node-count">—</strong>Nodes</div>
       <div class="stat"><strong id="edge-count">—</strong>Connections</div>
@@ -207,8 +211,18 @@
       add('All domains',nodeRecords.length,{css:'#9eafff'},activeTopic==='*');
       topics.forEach(topic=>add(topic,counts.get(topic),colorInfo(topic),activeTopic===topic));
     }
+    function renderEmbeddingProvenance(provenance){
+      const badge=$('provenance');
+      const known=provenance&&typeof provenance==='object'&&typeof provenance.semantic==='boolean';
+      if(!known){badge.className='unknown';badge.textContent='Embedding provenance unknown · legacy or unlabelled export';badge.title='This export does not identify the embedding backend or establish whether vectors are semantic.';return;}
+      const backend=String(provenance.backend||'unspecified backend');
+      const model=provenance.model?String(provenance.model):'model not recorded';
+      if(provenance.semantic){badge.className='semantic';badge.textContent='Semantic embeddings · '+backend+' / '+model;badge.title='The export identifies a semantic embedding backend. This label does not independently validate source quality.';}
+      else{badge.className='nonsemantic';badge.textContent='NON-SEMANTIC DEMO · '+backend;badge.title='These vectors are not semantic and must not be interpreted as research relationships.';}
+    }
     function buildGraph(data){
       if(!data||typeof data!=='object')throw new Error('visualizer_data.json must contain a JSON object.');
+      renderEmbeddingProvenance(data.embedding_provenance);
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
       if(!rawNodes.length)throw new Error('No nodes found in visualizer_data.json.');
       const positions=rawNodes.map((n,i)=>{
