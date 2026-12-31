@@ -29,9 +29,14 @@
   - [x] Claims and methods link to origin passage IDs; evidence excerpts are validated against exact source-text offsets and passage IDs.
 
 ## 3. Source and citation verification
-- [ ] Generate citations from stored source passages, never invented references.
+- [x] Generate citations from stored source passages, never invented references.
+  - [x] Generate basic author/year references and in-text locators from stored bibliographic metadata, source locations, and passage coordinates; missing metadata is reported, not invented.
 - [ ] Verify that cited sources exist and that cited passages actually support the associated claims.
+  - [x] Check preserved source-byte hashes and exact historical extraction/quote offsets; keep this integrity status separate from support verification.
+  - [ ] Add model-backed assessment of whether each cited passage supports, contradicts, qualifies, or fails to establish its claim.
 - [ ] Expose missing, weak, indirect, or conflicting evidence and retain provenance throughout the pipeline.
+  - [x] Claims without linked evidence produce no citation and an explicit warning; generated citations remain unverified until support assessment.
+  - [ ] Aggregate verifier verdicts, confidence, rationale, and conflicting evidence for each claim.
 
 ## 4. Research analysis and synthesis
 - [ ] Retrieve relevant evidence across the corpus and answer questions using that evidence.
