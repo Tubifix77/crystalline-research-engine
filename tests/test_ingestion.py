@@ -461,3 +461,32 @@ def test_url_ingestion_passes_ocr_option_to_pdf_extraction(monkeypatch):
 
     assert "OCR from URL" in document.extracted_text
     assert calls == ["eng"]
+
+
+def test_local_source_size_and_pdf_page_limits_are_enforced(tmp_path):
+    source = tmp_path / "large.txt"
+    source.write_bytes(b"0123456789")
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_file(str(source), max_bytes=5)
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_bytes(b"0123456789", "file:///large.txt",
+                     filename="large.txt", max_bytes=5)
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_blank_page(width=72, height=72)
+    buffer = BytesIO()
+    writer.write(buffer)
+    with pytest.raises(IngestionError, match="page limit"):
+        ingest_bytes(buffer.getvalue(), "file:///many-pages.pdf",
+                     filename="many-pages.pdf", max_pages=1)
+
+
+def test_ingest_many_applies_local_size_limits(tmp_path):
+    source = tmp_path / "too-large.txt"
+    source.write_bytes(b"0123456789")
+    result = ingest_many([str(source)], max_bytes=5)
+
+    assert result.succeeded == 0
+    assert result.failed == 1
+    assert "size limit" in result.failures[0].message
