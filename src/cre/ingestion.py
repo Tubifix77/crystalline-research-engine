@@ -298,20 +298,31 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
             if page_count > max_pages:
                 raise IngestionError("PDF exceeds the configured page limit")
             pages = []
+            page_diagnostics = []
             ocr_used = False
             for index, page in enumerate(reader.pages):
                 text = page.extract_text() or ""
-                if not text.strip():
-                    if ocr:
-                        text = _ocr_pdf_page(raw, index, ocr_language) or ""
-                        if text.strip():
-                            ocr_used = True
-                        else:
-                            warnings.append("Page %d contains no extractable text; OCR returned no text." % (index + 1))
+                if text.strip():
+                    page_status = "native_text"
+                elif ocr:
+                    text = _ocr_pdf_page(raw, index, ocr_language) or ""
+                    if text.strip():
+                        ocr_used = True
+                        page_status = "ocr_text"
                     else:
-                        warnings.append("Page %d contains no extractable text; OCR is disabled." % (index + 1))
+                        page_status = "no_text_after_ocr"
+                        warnings.append("Page %d contains no extractable text; OCR returned no text." % (index + 1))
+                else:
+                    page_status = "no_text_ocr_disabled"
+                    warnings.append("Page %d contains no extractable text; OCR is disabled." % (index + 1))
+                page_diagnostics.append({
+                    "page_number": index + 1,
+                    "status": page_status,
+                    "character_count": len(text.strip()),
+                })
                 pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
             doc_metadata["page_count"] = page_count
+            doc_metadata["page_extraction"] = page_diagnostics
             pdf_metadata = reader.metadata
             if pdf_metadata:
                 for key in ("title", "author", "subject", "keywords", "creator", "producer"):
