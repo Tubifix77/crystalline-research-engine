@@ -18,6 +18,7 @@ from .ingestion import (
     TextSpan, ingest_bytes, ingest_file, ingest_many, ingest_url,
 )
 from .source_store import SQLiteSourceStore
+from .synthesis import FINDING_TYPES, ResearchSynthesisEngine, ResearchSynthesisError
 from .retrieval import (
     EmbeddingModelMismatchError, EvidenceIndexSummary, NonSemanticEmbeddingError,
     ResearchIndexNotBuiltError, ResearchIndexStaleError, ResearchRetriever,
@@ -59,6 +60,9 @@ __all__ = [
     "ResearchIndexStaleError",
     "EmbeddingModelMismatchError",
     "NonSemanticEmbeddingError",
+    "ResearchSynthesisEngine",
+    "ResearchSynthesisError",
+    "FINDING_TYPES",
     "ExtractionRun",
     "ClaimRecord",
     "EvidenceRecord",

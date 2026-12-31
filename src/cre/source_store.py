@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 class SQLiteSourceStore:
@@ -230,6 +230,65 @@ class SQLiteSourceStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_evidence_embeddings_model
                     ON evidence_embeddings(backend, model, semantic);
+                CREATE TABLE IF NOT EXISTS research_syntheses (
+                    synthesis_id TEXT PRIMARY KEY,
+                    query TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN (
+                        'completed','insufficient_evidence','failed'
+                    )),
+                    answer TEXT NOT NULL,
+                    answer_evidence_refs_json TEXT NOT NULL,
+                    evidence_aliases_json TEXT NOT NULL,
+                    provider TEXT,
+                    model TEXT,
+                    model_version TEXT,
+                    prompt_version TEXT,
+                    embedding_backend TEXT,
+                    embedding_model TEXT,
+                    retrieval_top_k INTEGER NOT NULL,
+                    retrieval_min_score REAL NOT NULL,
+                    limitations_json TEXT NOT NULL,
+                    uncertainties_json TEXT NOT NULL,
+                    unanswered_questions_json TEXT NOT NULL,
+                    raw_response TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS synthesis_evidence (
+                    synthesis_id TEXT NOT NULL REFERENCES research_syntheses(synthesis_id) ON DELETE CASCADE,
+                    evidence_id TEXT NOT NULL REFERENCES evidence_records(evidence_id),
+                    alias TEXT NOT NULL,
+                    rank INTEGER NOT NULL CHECK(rank > 0),
+                    similarity_score REAL NOT NULL,
+                    PRIMARY KEY(synthesis_id, evidence_id),
+                    UNIQUE(synthesis_id, alias),
+                    UNIQUE(synthesis_id, rank)
+                );
+                CREATE TABLE IF NOT EXISTS synthesis_findings (
+                    finding_id TEXT PRIMARY KEY,
+                    synthesis_id TEXT NOT NULL REFERENCES research_syntheses(synthesis_id) ON DELETE CASCADE,
+                    ordinal INTEGER NOT NULL CHECK(ordinal > 0),
+                    finding_type TEXT NOT NULL CHECK(finding_type IN (
+                        'agreement','contradiction','research_gap','dependency','competing_explanation'
+                    )),
+                    summary TEXT NOT NULL,
+                    confidence REAL NOT NULL CHECK(confidence >= 0.0 AND confidence <= 1.0),
+                    rationale TEXT NOT NULL,
+                    UNIQUE(synthesis_id, ordinal)
+                );
+                CREATE TABLE IF NOT EXISTS synthesis_finding_claims (
+                    finding_id TEXT NOT NULL REFERENCES synthesis_findings(finding_id) ON DELETE CASCADE,
+                    claim_id TEXT NOT NULL REFERENCES claims(claim_id),
+                    PRIMARY KEY(finding_id, claim_id)
+                );
+                CREATE TABLE IF NOT EXISTS synthesis_finding_evidence (
+                    finding_id TEXT NOT NULL REFERENCES synthesis_findings(finding_id) ON DELETE CASCADE,
+                    evidence_id TEXT NOT NULL REFERENCES evidence_records(evidence_id),
+                    PRIMARY KEY(finding_id, evidence_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_syntheses_query ON research_syntheses(query);
+                CREATE INDEX IF NOT EXISTS idx_synthesis_findings_synthesis
+                    ON synthesis_findings(synthesis_id);
             """)
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
@@ -260,6 +319,9 @@ class SQLiteSourceStore:
                     db.execute("UPDATE schema_info SET version = 6")
                     version = 6
                 if version == 6:
+                    db.execute("UPDATE schema_info SET version = 7")
+                    version = 7
+                if version == 7:
                     db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
                 elif version != SCHEMA_VERSION:
                     raise RuntimeError("unsupported source-store schema version %s" % version)
@@ -900,3 +962,152 @@ class SQLiteSourceStore:
         query += " ORDER BY evidence_id"
         with self._connection() as db:
             return [dict(row) for row in db.execute(query, values).fetchall()]
+
+
+    def save_research_synthesis(self, synthesis, evidence_rows, findings) -> str:
+        """Atomically persist a synthesis and all validated evidence/claim links."""
+        with self._connection() as db:
+            db.execute("""
+                INSERT INTO research_syntheses (
+                    synthesis_id, query, status, answer, answer_evidence_refs_json,
+                    evidence_aliases_json, provider, model, model_version,
+                    prompt_version, embedding_backend, embedding_model,
+                    retrieval_top_k, retrieval_min_score, limitations_json,
+                    uncertainties_json, unanswered_questions_json, raw_response,
+                    error, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                synthesis["synthesis_id"], synthesis["query"], synthesis["status"],
+                synthesis["answer"], json.dumps(synthesis["answer_evidence_refs"]),
+                json.dumps(synthesis["evidence_aliases"], sort_keys=True),
+                synthesis.get("provider"), synthesis.get("model"),
+                synthesis.get("model_version"), synthesis.get("prompt_version"),
+                synthesis.get("embedding_backend"), synthesis.get("embedding_model"),
+                synthesis["retrieval_top_k"], synthesis["retrieval_min_score"],
+                json.dumps(synthesis["limitations"]),
+                json.dumps(synthesis["uncertainties"]),
+                json.dumps(synthesis["unanswered_questions"]),
+                synthesis.get("raw_response"), synthesis.get("error"),
+                synthesis["created_at"],
+            ))
+            for evidence in evidence_rows:
+                db.execute("""
+                    INSERT INTO synthesis_evidence (
+                        synthesis_id, evidence_id, alias, rank, similarity_score
+                    ) VALUES (?, ?, ?, ?, ?)
+                """, (
+                    synthesis["synthesis_id"], evidence["evidence_id"],
+                    evidence["alias"], evidence["rank"], evidence["similarity_score"],
+                ))
+            for finding in findings:
+                db.execute("""
+                    INSERT INTO synthesis_findings (
+                        finding_id, synthesis_id, ordinal, finding_type, summary,
+                        confidence, rationale
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    finding["finding_id"], synthesis["synthesis_id"],
+                    finding["ordinal"], finding["finding_type"], finding["summary"],
+                    finding["confidence"], finding["rationale"],
+                ))
+                for claim_id in finding["claim_ids"]:
+                    db.execute("""
+                        INSERT INTO synthesis_finding_claims (finding_id, claim_id)
+                        VALUES (?, ?)
+                    """, (finding["finding_id"], claim_id))
+                for evidence_id in finding["evidence_ids"]:
+                    db.execute("""
+                        INSERT INTO synthesis_finding_evidence (finding_id, evidence_id)
+                        VALUES (?, ?)
+                    """, (finding["finding_id"], evidence_id))
+        return synthesis["synthesis_id"]
+
+    def get_research_synthesis(self, synthesis_id: str):
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT * FROM research_syntheses WHERE synthesis_id = ?",
+                (synthesis_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            for column, key in (
+                ("answer_evidence_refs_json", "answer_evidence_refs"),
+                ("evidence_aliases_json", "evidence_aliases"),
+                ("limitations_json", "limitations"),
+                ("uncertainties_json", "uncertainties"),
+                ("unanswered_questions_json", "unanswered_questions"),
+            ):
+                result[key] = json.loads(result.pop(column))
+            evidence = db.execute("""
+                SELECT se.*, e.quote_text, e.span_id, e.evidence_type,
+                       e.char_start, e.char_end, p.text AS passage_text,
+                       p.page_number, p.paragraph_number, p.section_path_json,
+                       p.extraction_id, de.document_id, de.title
+                FROM synthesis_evidence se
+                JOIN evidence_records e ON e.evidence_id = se.evidence_id
+                JOIN passages p ON p.span_id = e.span_id
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                WHERE se.synthesis_id = ? ORDER BY se.rank
+            """, (synthesis_id,)).fetchall()
+            result["evidence"] = []
+            for evidence_row in evidence:
+                item = dict(evidence_row)
+                item["section_path"] = json.loads(item.pop("section_path_json"))
+                source_rows = db.execute("""
+                    SELECT * FROM source_locations WHERE document_id = ?
+                    ORDER BY source_uri
+                """, (item["document_id"],)).fetchall()
+                item["source_locations"] = [
+                    dict(source, metadata=json.loads(source["metadata_json"]))
+                    for source in source_rows
+                ]
+                citation_rows = db.execute("""
+                    SELECT * FROM citations WHERE evidence_id = ?
+                    ORDER BY source_uri
+                """, (item["evidence_id"],)).fetchall()
+                item["citations"] = [
+                    dict(citation, locator=json.loads(citation["locator_json"]))
+                    for citation in citation_rows
+                ]
+                claim_rows = db.execute("""
+                    SELECT c.claim_id, c.text, c.claim_type, ce.stance,
+                           ce.confidence AS evidence_confidence
+                    FROM claim_evidence ce
+                    JOIN claims c ON c.claim_id = ce.claim_id
+                    WHERE ce.evidence_id = ?
+                    ORDER BY c.claim_id
+                """, (item["evidence_id"],)).fetchall()
+                item["claims"] = [dict(claim) for claim in claim_rows]
+                result["evidence"].append(item)
+            findings = db.execute("""
+                SELECT * FROM synthesis_findings WHERE synthesis_id = ?
+                ORDER BY ordinal
+            """, (synthesis_id,)).fetchall()
+            result["findings"] = []
+            for finding in findings:
+                item = dict(finding)
+                item["claim_ids"] = [
+                    value[0] for value in db.execute(
+                        "SELECT claim_id FROM synthesis_finding_claims WHERE finding_id = ? ORDER BY rowid",
+                        (item["finding_id"],),
+                    ).fetchall()
+                ]
+                item["evidence_ids"] = [
+                    value[0] for value in db.execute(
+                        "SELECT evidence_id FROM synthesis_finding_evidence WHERE finding_id = ? ORDER BY rowid",
+                        (item["finding_id"],),
+                    ).fetchall()
+                ]
+                result["findings"].append(item)
+            return result
+
+    def list_research_syntheses(self, limit: int = 20):
+        if type(limit) is not int or limit <= 0:
+            raise ValueError("limit must be a positive integer")
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT synthesis_id, query, status, model, created_at
+                FROM research_syntheses ORDER BY created_at DESC LIMIT ?
+            """, (limit,)).fetchall()
+            return [dict(row) for row in rows]
