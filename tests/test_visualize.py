@@ -65,8 +65,8 @@ def test_save_lattice_state_does_not_mutate_nodes(tmp_path):
 def test_main_generates_the_default_dataset(tmp_path, monkeypatch):
     monkeypatch.setattr(
         visualize,
-        "embed_sentences",
-        lambda texts: np.ones((len(texts), 4), dtype=float),
+        "embed_sentences_with_provenance",
+        lambda texts: (np.ones((len(texts), 4), dtype=float), {"provider": "test", "model": "fixture", "semantic": True, "status": "ok"}),
     )
     output_path = tmp_path / "generated.json"
 
@@ -100,7 +100,7 @@ def test_build_lattice_batches_embeddings_and_uses_pca_positions(monkeypatch):
         calls.append(list(texts))
         return vectors, {"provider": "test", "model": "fixture", "semantic": True, "status": "ok"}
 
-    monkeypatch.setattr(visualize, "embed_sentences", fake_embed)
+    monkeypatch.setattr(visualize, "embed_sentences_with_provenance", fake_embed)
     lattice = visualize.build_lattice(documents)
 
     assert calls == [["first", "second", "third", "fourth"]]
