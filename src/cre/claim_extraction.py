@@ -223,7 +223,7 @@ class OllamaClaimEvidenceExtractor:
                 "temperature": self.temperature,
                 "max_passage_chars": self.max_passage_chars,
                 "offset_unit": "unicode_code_points",
-                "source_extraction_id": extraction_id,
+                "source_extraction_id": extraction_id or passages[0]["extraction_id"],
             },
         )
         store.save_extraction_run(run)
