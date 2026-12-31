@@ -134,6 +134,12 @@ class ResearchSynthesisEngine:
                 "full_source_passage": result.passage_text,
                 "claims_linked_to_excerpt": claims,
                 "citations": citations,
+                "citation_support_statuses": sorted({
+                    item["verification_status"] for item in result.citations
+                }) or ["unverified"],
+                "source_integrity_statuses": sorted({
+                    item["integrity_status"] for item in result.citations
+                }) or ["not_cited"],
                 "source_locations": [{
                     "source_uri": source["source_uri"],
                     "metadata": source.get("metadata") or {},
