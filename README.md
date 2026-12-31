@@ -19,9 +19,12 @@ Crystalline Research Engine (CRE) is an experimental, local-first research assis
 - **SQLite workspace:** source and research records persist locally. WAL mode, a busy timeout, consistent backup, and integrity/foreign-key checks are available.
 
 ### 3D lattice visualizer
-The separate visualizer displays an exported concept lattice. Node positions are projected from embeddings using PCA; connections are based on the lattice similarity construction. Node-origin ripples propagate over actual graph edges, while empty-space clicks create local ripples.
+The visualizer now has two deliberately separate modes:
 
-The visualizer is an exploratory view of the exported lattice. Its similarity links are not verified evidence relationships and it does not independently validate claims or citations.
+- **Exploratory topology:** the original embedding-projected concept lattice. Similarity-based connections and graph ripples are useful for exploration, but are not evidence relationships.
+- **Research evidence:** a versioned export of persisted claims, evidence passages, source locations, citation provenance, and explicit claim/evidence assessments. Support relationships attract, source provenance is shown in cyan, and source-checked model-assessed contradictions repel.
+
+The research mode does not infer support or contradiction from embedding similarity. Model assessments are fallible, and visual force or colour is not proof of factual truth. See the research lattice export instructions below.
 
 ## Requirements and installation
 
@@ -200,18 +203,62 @@ The backup destination must differ from the live database path. Store backups se
 
 ## 3D visualizer
 
-Generate an export using a configured semantic embedding backend, then serve the repository directory over HTTP:
+The browser visualizer supports two modes. Keep the corresponding JSON export in the repository directory beside `visualizer.html`, then open the page through a local HTTP server. The browser needs internet access to load Three.js from jsDelivr; do not open the page with `file://`.
+
+### Exploratory topology
+
+Generate the original similarity-based lattice:
 
 ~~~bash
 python visualize.py --output lattice_state.json
+~~~
+
+Node positions are projected from embeddings using PCA; connections are based on the lattice similarity construction. New exports include `schema_version: 2` and `embedding_provenance` (backend, model, and semantic flag). The visualizer distinguishes semantic, explicitly non-semantic, and unknown/legacy provenance. This metadata is supplied by the exporter; it is not independent validation of embedding quality.
+
+For a deliberately non-semantic toy visualization only, callers may explicitly use `embed_sentences(texts, allow_random_fallback=True)`. This emits a warning. Do not use random fallback for research, comparisons, evidence retrieval, or research conclusions.
+
+### Research evidence mode
+
+Export the persisted research graph from an existing CRE database:
+
+~~~bash
+cre-research --db research.sqlite3 export-lattice --output research_lattice.json
+~~~
+
+To limit the export to claims originating in one or more documents, repeat `--document-id`:
+
+~~~bash
+cre-research --db research.sqlite3 export-lattice \
+  --document-id DOCUMENT_ID \
+  --output research_lattice.json
+~~~
+
+The exporter opens the SQLite database read-only. It writes a versioned JSON graph with stable namespaced record IDs, deterministic initial positions, corpus metadata, and the source and assessment provenance available in the database. The default output is `research_lattice.json`; place that file beside `visualizer.html`.
+
+Start the local server:
+
+~~~bash
 python -m http.server 8000
 ~~~
 
-Open http://localhost:8000/visualizer.html. The browser needs internet access to load Three.js from jsDelivr; use an HTTP server rather than opening the page with file://.
+Open http://localhost:8000/visualizer.html and select **Research evidence**.
 
-New lattice exports include schema_version 2 and embedding_provenance with the backend, model, and semantic flag. The visualizer distinguishes semantic, explicitly non-semantic, and unknown/legacy provenance. Provenance is exporter-supplied metadata, not independent validation of embedding quality. Older exports without provenance metadata are labelled unknown.
+The graph contains three node types:
 
-For a deliberately non-semantic toy visualization only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). This emits a warning. Do not use random fallback for research, comparisons, evidence retrieval, or research conclusions.
+- **Claims:** extracted propositions, their origin passage, offsets, and extraction provenance.
+- **Evidence:** exact quoted text, passage ID and text, offsets, page/section information, and extraction provenance.
+- **Sources:** stored source locations, document IDs, source URIs, content hashes, and source metadata.
+
+Relationship semantics are intentionally strict:
+
+- **Green, attractive:** a persisted claim/evidence `supports` relation for which every linked citation passes stored-source integrity and the completed citation verifier assesses support.
+- **Red, repulsive:** a persisted `contradicts` relation meeting the same source-integrity requirement and receiving a completed contradiction verdict.
+- **Cyan:** evidence-to-source citation provenance. This identifies where evidence came from; it is not itself a support assessment.
+- **Neutral:** unassessed, incomplete, conflicting, or disagreeing relationships. They remain visible but exert no signed force.
+
+Green and red relationships are **source-checked, model-assessed**, not independently proven. The verifier can be wrong. A source hash or citation-location match does not establish that the passage is authoritative or that its interpretation is correct. CRE does not yet persist human-review status or explicit claim-to-claim contradiction assessments; red contradiction edges currently connect a claim to evidence that challenges it. Embedding similarity never creates research-evidence edges.
+
+The SQLite database remains authoritative; the JSON file is a derived visualization export. Re-export after changing claims, evidence, citations, or verification results. The visualizer rejects unsupported research-export schema versions rather than guessing how to interpret them.
 
 ## Python API
 
@@ -245,7 +292,8 @@ The constructor accepts optional injected embedder and model clients for testing
 - assistant.py / research_cli.py — end-to-end workflow API and CLI
 - evaluation.py — retrieval, citation-integrity, and synthesis-traceability metrics
 - core_storage.py / embedding.py / interface.py — concept lattice, embeddings, and query scoring
-- visualize.py / visualizer.html — sample lattice generation and interactive 3D view
+- lattice_export.py — read-only export of persisted claim/evidence/source relationships for the research visualizer
+- visualize.py / visualizer.html — exploratory sample lattice generation and dual-mode interactive 3D view
 
 ## Tests
 
@@ -266,7 +314,7 @@ CRE is not yet a production-ready research assistant:
 - The current evaluation corpus is synthetic; an independently annotated expert-reviewed benchmark and answer-faithfulness assessment remain outstanding.
 - The system has no production authentication/authorization, multi-user isolation, deployment observability, managed secret handling, or demonstrated high-load operation.
 - Host/container egress policy, monitored backup/restore drills, and deployment-specific security review remain necessary.
-- The visualizer's semantic similarity links are exploratory, not verified evidence links.
+- Exploratory visualizer similarity links are not evidence links. Research-mode support and contradiction edges are model-assessed relationships, not proof; no human-review state or claim-to-claim contradiction model is persisted yet.
 
 Use CRE to explore and organize research, not as an autonomous authority for scientific, clinical, legal, policy, or other high-impact conclusions. Inspect original sources and verify important claims independently.
 
