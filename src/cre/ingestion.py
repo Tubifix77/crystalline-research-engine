@@ -119,6 +119,32 @@ def _decode_text(raw: bytes) -> str:
         return raw.decode("utf-8", errors="replace")
 
 
+_PDF_SECTION_NAMES = {
+    "abstract", "introduction", "background", "related work", "literature review",
+    "methods", "methodology", "materials and methods", "experimental setup",
+    "results", "discussion", "conclusion", "conclusions", "limitations",
+    "acknowledgments", "acknowledgements", "references", "bibliography",
+    "works cited", "appendix", "supplementary material",
+}
+
+
+def _section_heading(paragraph: str, markdown: bool, page_number: Optional[int]):
+    if markdown:
+        match = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", paragraph)
+        if match:
+            return len(match.group(1)), match.group(2).strip()
+    if page_number is not None:
+        match = re.match(
+            r"^(?:(\d+(?:\.\d+)*)(?:[.)]?\s+))?(.+?)\s*[:.]?$",
+            paragraph,
+        )
+        if match and match.group(2).strip().casefold() in _PDF_SECTION_NAMES:
+            number = match.group(1)
+            level = number.count(".") + 1 if number else 1
+            return level, match.group(2).strip()
+    return None
+
+
 def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
                 markdown: bool = False, extractor_version: str = EXTRACTOR_VERSION) -> Tuple[str, Tuple[TextSpan, ...]]:
     chunks: List[str] = []
