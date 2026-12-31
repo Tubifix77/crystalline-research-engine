@@ -521,3 +521,17 @@ def test_malformed_utf16_is_retained_with_a_warning():
     assert "\ufffd" in document.extracted_text
     assert document.extraction_status == "partial"
     assert any("replaced" in warning for warning in document.warnings)
+
+
+def test_malformed_pdf_is_reported_and_batch_continues(tmp_path):
+    malformed = tmp_path / "malformed.pdf"
+    good = tmp_path / "good.txt"
+    malformed.write_bytes(b"this is not a PDF")
+    good.write_text("A valid source.", encoding="utf-8")
+
+    result = ingest_many([str(malformed), str(good)])
+
+    assert result.succeeded == 1
+    assert result.failed == 1
+    assert result.documents[0].title == "good"
+    assert "could not extract PDF" in result.failures[0].message
