@@ -46,9 +46,20 @@
 - [x] Produce balanced synthesis with uncertainty and limitations clearly stated; similarity scores remain retrieval signals, never verified evidence relationships.
 
 ## 5. Research assistant experience and readiness
-- [ ] Provide a usable workflow to ingest sources, ask questions, inspect citations, and explore evidence relationships.
+- [x] Provide a usable workflow to ingest sources, ask questions, inspect citations, and explore evidence relationships.
+  - [x] Add a high-level ResearchAssistant API and cre-research CLI for ingestion, extraction, citation generation, optional verification, indexing, synthesis, and result inspection.
+  - [x] Persist synthesis outputs and validate their evidence aliases and finding-to-claim/evidence links.
+  - [x] Document staged and one-command workflows, configuration, local operation, and prototype limitations.
 - [ ] Build evaluation datasets and measure retrieval quality, citation correctness, and answer faithfulness.
-- [ ] Harden security, reliability, error handling, reproducibility, and performance; include host/container egress restrictions and DNS-rebinding/SSRF review for URL ingestion; document remaining limitations.
+  - [x] Add a synthetic retrieval smoke dataset, deterministic corpus seeder, dataset validation, and precision@k, recall@k, MRR, and hit-rate metrics.
+  - [x] Add source-integrity, citation-support coverage, synthesis-reference, and finding-to-evidence traceability metrics.
+  - [ ] Build a representative human-annotated gold set and independently assess answer correctness, completeness, and faithfulness; current support-rate metrics are only proxies.
+- [ ] Harden security, reliability, error handling, reproducibility, and performance; document remaining limitations.
+  - [x] Treat source passages as untrusted data in model prompts.
+  - [x] Revalidate redirects, resolve and validate public DNS answers at connection time, pin the socket destination, preserve original-host TLS verification, disable environment proxies, and enforce URL response/time limits.
+  - [x] Add SQLite WAL, busy timeout, consistent backup, integrity/foreign-key checks, and concurrent-write tests.
+  - [ ] Complete deployment-level egress isolation, authentication/authorization, managed secrets, observability, monitored backup/restore drills, and representative load/concurrency testing.
+  - [ ] Complete deployment threat modelling and independent SSRF/network-boundary review.
 
 ## Completion rule
 
