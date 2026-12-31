@@ -535,3 +535,50 @@ def test_malformed_pdf_is_reported_and_batch_continues(tmp_path):
     assert result.failed == 1
     assert result.documents[0].title == "good"
     assert "could not extract PDF" in result.failures[0].message
+
+
+def test_pdf_ocr_adapter_uses_pdfium_and_tesseract(monkeypatch):
+    import sys
+    import types
+
+    closed = []
+
+    class FakeImage:
+        def close(self):
+            closed.append("image")
+
+    class FakeBitmap:
+        def to_pil(self):
+            return FakeImage()
+
+        def close(self):
+            closed.append("bitmap")
+
+    class FakePage:
+        def render(self, scale):
+            assert scale == 2
+            return FakeBitmap()
+
+        def close(self):
+            closed.append("page")
+
+    class FakePdf:
+        def __init__(self, raw):
+            assert raw == b"pdf bytes"
+
+        def __getitem__(self, index):
+            assert index == 0
+            return FakePage()
+
+        def close(self):
+            closed.append("pdf")
+
+    pdfium = types.ModuleType("pypdfium2")
+    pdfium.PdfDocument = FakePdf
+    tesseract = types.ModuleType("pytesseract")
+    tesseract.image_to_string = lambda image, lang: "Recognized by Tesseract: " + lang
+    monkeypatch.setitem(sys.modules, "pypdfium2", pdfium)
+    monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
+
+    assert ingestion._ocr_pdf_page(b"pdf bytes", 0, "eng") == "Recognized by Tesseract: eng"
+    assert closed == ["image", "bitmap", "page", "pdf"]
