@@ -177,8 +177,9 @@ def _locator_text(locator: Dict[str, object]) -> str:
 def generate_citations_for_claim(store, claim_id: str, *, style: str = "apa7") -> CitationGenerationSummary:
     """Create citations from stored claims, evidence, documents, and source locations.
 
-    This checks source-byte integrity and exact passage/quote identity. It does not
-    yet decide whether the quoted passage logically supports the claim.
+    A passing status means stored source bytes and the exact passage/quote match.
+    It does not mean that the remote URL is currently live or that the passage
+    logically supports the claim; those checks are separate.
     """
     if style != "apa7":
         raise ValueError("unsupported citation style: %s" % style)
@@ -291,7 +292,7 @@ def generate_citations_for_claim(store, claim_id: str, *, style: str = "apa7") -
     return CitationGenerationSummary(
         claim_id=claim_id,
         citations_created=len(citation_ids),
-        citations_verified_at_source_level=verified,
+        citations_integrity_passed=verified,
         citations_with_integrity_errors=integrity_errors,
         warnings=tuple(warnings),
         citation_ids=tuple(citation_ids),
