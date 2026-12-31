@@ -1041,14 +1041,45 @@ class SQLiteSourceStore:
                 result[key] = json.loads(result.pop(column))
             evidence = db.execute("""
                 SELECT se.*, e.quote_text, e.span_id, e.evidence_type,
-                       p.text AS passage_text, de.document_id
+                       e.char_start, e.char_end, p.text AS passage_text,
+                       p.page_number, p.paragraph_number, p.section_path_json,
+                       p.extraction_id, de.document_id, de.title
                 FROM synthesis_evidence se
                 JOIN evidence_records e ON e.evidence_id = se.evidence_id
                 JOIN passages p ON p.span_id = e.span_id
                 JOIN document_extractions de ON de.extraction_id = p.extraction_id
                 WHERE se.synthesis_id = ? ORDER BY se.rank
             """, (synthesis_id,)).fetchall()
-            result["evidence"] = [dict(item) for item in evidence]
+            result["evidence"] = []
+            for evidence_row in evidence:
+                item = dict(evidence_row)
+                item["section_path"] = json.loads(item.pop("section_path_json"))
+                source_rows = db.execute("""
+                    SELECT * FROM source_locations WHERE document_id = ?
+                    ORDER BY source_uri
+                """, (item["document_id"],)).fetchall()
+                item["source_locations"] = [
+                    dict(source, metadata=json.loads(source["metadata_json"]))
+                    for source in source_rows
+                ]
+                citation_rows = db.execute("""
+                    SELECT * FROM citations WHERE evidence_id = ?
+                    ORDER BY source_uri
+                """, (item["evidence_id"],)).fetchall()
+                item["citations"] = [
+                    dict(citation, locator=json.loads(citation["locator_json"]))
+                    for citation in citation_rows
+                ]
+                claim_rows = db.execute("""
+                    SELECT c.claim_id, c.text, c.claim_type, ce.stance,
+                           ce.confidence AS evidence_confidence
+                    FROM claim_evidence ce
+                    JOIN claims c ON c.claim_id = ce.claim_id
+                    WHERE ce.evidence_id = ?
+                    ORDER BY c.claim_id
+                """, (item["evidence_id"],)).fetchall()
+                item["claims"] = [dict(claim) for claim in claim_rows]
+                result["evidence"].append(item)
             findings = db.execute("""
                 SELECT * FROM synthesis_findings WHERE synthesis_id = ?
                 ORDER BY ordinal
