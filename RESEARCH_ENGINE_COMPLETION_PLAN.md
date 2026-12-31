@@ -12,7 +12,7 @@
   - [x] Exact extracted-text offsets, PDF page numbers, and Markdown heading paths.
   - [x] Original bytes stored separately from versioned extraction outputs and passages.
   - [x] Source-location metadata retained separately, with a v1-to-v2 SQLite schema migration.
-  - [ ] Bibliographic metadata and structured reference extraction (DOI, authors, title, venue, date, abstract, references).
+  - [x] Extract bibliographic fields and reference entries from HTML/PDF metadata and source text; document-derived references retain passage/page/offset links. This is heuristic metadata, not citation verification.
   - [ ] OCR pathway and explicit quality reporting for scanned/image-only PDFs.
 - [ ] Handle malformed, scanned, duplicate, and unsupported documents explicitly rather than silently losing content.
   - [x] Explicit unsupported-format errors, extraction warnings, and content-based duplicate handling.
