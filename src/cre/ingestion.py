@@ -5,7 +5,7 @@ nodes. Those are downstream projections of immutable source documents and spans.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
@@ -47,6 +47,7 @@ class SourceDocument:
     media_type: str
     title: str
     metadata: Dict[str, object]
+    original_content: bytes = field(repr=False, compare=False)
     extracted_text: str
     spans: Tuple[TextSpan, ...]
     extraction_status: str
@@ -241,6 +242,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         media_type=media_type,
         title=title,
         metadata=doc_metadata,
+        original_content=raw,
         extracted_text=extracted_text,
         spans=spans,
         extraction_status="partial" if warnings else "complete",
