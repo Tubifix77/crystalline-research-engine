@@ -15,11 +15,24 @@ def load_research_evaluation_dataset(path) -> dict:
         dataset = json.load(handle)
     if not isinstance(dataset, dict) or dataset.get("schema_version") != 1:
         raise EvaluationDatasetError("evaluation dataset must be an object with schema_version 1")
+    documents = dataset.get("documents", [])
+    if not isinstance(documents, list):
+        raise EvaluationDatasetError("documents must be an array")
+    for document in documents:
+        if not isinstance(document, dict) or any(
+            not isinstance(document.get(key), str) or not document[key]
+            for key in ("source_uri", "filename", "text")
+        ):
+            raise EvaluationDatasetError("each document requires source_uri, filename, and text")
     cases = dataset.get("retrieval_cases")
     if not isinstance(cases, list):
         raise EvaluationDatasetError("retrieval_cases must be an array")
     for case in cases:
-        if not isinstance(case, dict) or not isinstance(case.get("query"), str):
+        if (
+            not isinstance(case, dict)
+            or not isinstance(case.get("query"), str)
+            or not case["query"].strip()
+        ):
             raise EvaluationDatasetError("each retrieval case requires a query")
         expected = case.get("expected_evidence")
         if not isinstance(expected, list) or not expected:
@@ -32,6 +45,16 @@ def load_research_evaluation_dataset(path) -> dict:
                 raise EvaluationDatasetError(
                     "each expected evidence selector needs source_uri or quote_contains"
                 )
+    synthesis_cases = dataset.get("synthesis_cases", [])
+    if not isinstance(synthesis_cases, list):
+        raise EvaluationDatasetError("synthesis_cases must be an array")
+    for case in synthesis_cases:
+        if not isinstance(case, dict) or not isinstance(case.get("case_id"), str):
+            raise EvaluationDatasetError("each synthesis case requires a case_id")
+        if not isinstance(case.get("expected_answer_evidence", []), list):
+            raise EvaluationDatasetError("expected_answer_evidence must be an array")
+        if not isinstance(case.get("expected_finding_types", []), list):
+            raise EvaluationDatasetError("expected_finding_types must be an array")
     return dataset
 
 
