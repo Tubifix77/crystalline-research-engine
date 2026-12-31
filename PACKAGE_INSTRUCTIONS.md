@@ -67,7 +67,7 @@ py -m http.server 8000
 
 Open http://localhost:8000/visualizer.html and select **Exploratory** or **Research evidence**. The research export is read-only and can optionally be filtered by repeating `--document-id DOCUMENT_ID`. Keep `research_lattice.json` beside `visualizer.html`; that is the file loaded by research mode.
 
-Research mode shows persisted claims, evidence passages, and source locations. Green support and red repulsive contradiction edges appear only when stored-source integrity passes and a completed model assessment agrees with the persisted claim/evidence stance. Cyan edges show citation provenance; unassessed or conflicting relationships stay neutral. These are source-checked model assessments, not proof of factual truth. The visualizer does not infer evidence relationships from embedding similarity.
+Research mode shows persisted claims, evidence passages, and source locations. Exporting does not run extraction or verification; it uses records already stored in the database. Green support and red repulsive contradiction edges appear only when stored-source integrity passes and a completed model assessment agrees with the persisted claim/evidence stance. Cyan edges show citation provenance; unassessed or conflicting relationships stay neutral. These are source-checked model assessments, not proof of factual truth. The visualizer does not infer evidence relationships from embedding similarity.
 
 Three.js is loaded from jsDelivr, so the browser needs internet access.
 
