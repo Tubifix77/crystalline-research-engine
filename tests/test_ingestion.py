@@ -419,7 +419,8 @@ def test_pdf_ocr_recovers_text_from_scanned_page(monkeypatch):
     )
 
     assert "Recognized scanned text." in document.extracted_text
-    assert document.extraction_method == "pypdf+pytesseract"
+    assert document.extraction_method == "pypdf+pytesseract[deu]"
+    assert document.metadata["ocr"]["language"] == "deu"
     assert document.extraction_status == "complete"
     assert calls == [(0, "deu")]
     assert document.spans[0].page_number == 1
