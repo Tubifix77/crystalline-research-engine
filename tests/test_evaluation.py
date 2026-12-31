@@ -12,6 +12,7 @@ from cre import (
     evaluate_citation_integrity,
     evaluate_retrieval,
     evaluate_synthesis,
+    EvaluationDatasetError,
     load_research_evaluation_dataset,
     generate_citations_for_claim,
     ingest_bytes,
@@ -223,3 +224,16 @@ def test_synthesis_evaluation_measures_gold_references_and_source_support(tmp_pa
     assert report["finding_type_precision"] == 1.0
     assert report["finding_type_recall"] == 1.0
     assert "not an independent judgment" in report["faithfulness_note"]
+
+
+
+def test_evaluation_dataset_rejects_missing_gold_selectors(tmp_path):
+    dataset_path = tmp_path / "invalid.json"
+    dataset_path.write_text(
+        '{"schema_version": 1, "retrieval_cases": [{"query": "topic", "expected_evidence": []}]}',
+        encoding="utf-8",
+    )
+
+    import pytest
+    with pytest.raises(EvaluationDatasetError, match="expected_evidence selectors"):
+        load_research_evaluation_dataset(dataset_path)
