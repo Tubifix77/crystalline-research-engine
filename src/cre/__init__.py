@@ -18,6 +18,10 @@ from .ingestion import (
     TextSpan, ingest_bytes, ingest_file, ingest_many, ingest_url,
 )
 from .source_store import SQLiteSourceStore
+from .research_records import (
+    ClaimEvidenceLink, ClaimMethodLink, ClaimRecord, EvidenceRecord,
+    ExtractionRun, ResearchMethod,
+)
 
 __all__ = [
     "PhaseChangeLattice",
@@ -34,4 +38,10 @@ __all__ = [
     "ingest_many",
     "ingest_url",
     "SQLiteSourceStore",
+    "ExtractionRun",
+    "ClaimRecord",
+    "EvidenceRecord",
+    "ClaimEvidenceLink",
+    "ResearchMethod",
+    "ClaimMethodLink",
 ]

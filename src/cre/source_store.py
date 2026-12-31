@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class SQLiteSourceStore:
@@ -31,6 +31,7 @@ class SQLiteSourceStore:
     def _connect(self):
         connection = sqlite3.connect(self.database_path)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
     @contextmanager
@@ -90,17 +91,97 @@ class SQLiteSourceStore:
                     ON source_locations(document_id);
                 CREATE INDEX IF NOT EXISTS idx_extractions_document
                     ON document_extractions(document_id);
+
+                CREATE TABLE IF NOT EXISTS extraction_runs (
+                    run_id TEXT PRIMARY KEY,
+                    task_type TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('pending','running','completed','failed','cancelled')),
+                    provider TEXT,
+                    model TEXT,
+                    model_version TEXT,
+                    prompt_version TEXT,
+                    configuration_json TEXT NOT NULL,
+                    started_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    error TEXT
+                );
+                CREATE TABLE IF NOT EXISTS claims (
+                    claim_id TEXT PRIMARY KEY,
+                    text TEXT NOT NULL,
+                    normalized_text TEXT NOT NULL,
+                    claim_type TEXT NOT NULL,
+                    origin_span_id TEXT NOT NULL REFERENCES passages(span_id),
+                    extraction_run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    attributes_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS evidence_records (
+                    evidence_id TEXT PRIMARY KEY,
+                    span_id TEXT NOT NULL REFERENCES passages(span_id),
+                    extraction_run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    quote_text TEXT NOT NULL,
+                    char_start INTEGER NOT NULL CHECK(char_start >= 0),
+                    char_end INTEGER NOT NULL CHECK(char_end > char_start),
+                    evidence_type TEXT NOT NULL,
+                    attributes_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS claim_evidence (
+                    relation_id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims(claim_id),
+                    evidence_id TEXT NOT NULL REFERENCES evidence_records(evidence_id),
+                    extraction_run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    stance TEXT NOT NULL CHECK(stance IN ('supports','contradicts','qualifies','context')),
+                    confidence REAL CHECK(confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)),
+                    rationale TEXT,
+                    UNIQUE(claim_id, evidence_id, extraction_run_id, stance)
+                );
+                CREATE TABLE IF NOT EXISTS research_methods (
+                    method_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    normalized_name TEXT NOT NULL,
+                    method_type TEXT NOT NULL,
+                    description TEXT,
+                    origin_span_id TEXT NOT NULL REFERENCES passages(span_id),
+                    extraction_run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    attributes_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS claim_methods (
+                    relation_id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims(claim_id),
+                    method_id TEXT NOT NULL REFERENCES research_methods(method_id),
+                    extraction_run_id TEXT NOT NULL REFERENCES extraction_runs(run_id),
+                    relation_type TEXT NOT NULL CHECK(relation_type IN ('uses','evaluated_by','derived_from','compares','other')),
+                    UNIQUE(claim_id, method_id, extraction_run_id, relation_type)
+                );
+                CREATE INDEX IF NOT EXISTS idx_claims_origin_span ON claims(origin_span_id);
+                CREATE INDEX IF NOT EXISTS idx_claims_run ON claims(extraction_run_id);
+                CREATE INDEX IF NOT EXISTS idx_evidence_span ON evidence_records(span_id);
+                CREATE INDEX IF NOT EXISTS idx_evidence_run ON evidence_records(extraction_run_id);
+                CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim ON claim_evidence(claim_id);
+                CREATE INDEX IF NOT EXISTS idx_claim_evidence_evidence ON claim_evidence(evidence_id);
+                CREATE INDEX IF NOT EXISTS idx_methods_origin_span ON research_methods(origin_span_id);
+                CREATE INDEX IF NOT EXISTS idx_claim_methods_claim ON claim_methods(claim_id);
             """)
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
                 db.execute("INSERT INTO schema_info(version) VALUES (?)", (SCHEMA_VERSION,))
-            elif row["version"] == 1:
-                db.execute(
-                    "ALTER TABLE source_locations ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
-                )
-                db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
-            elif row["version"] != SCHEMA_VERSION:
-                raise RuntimeError("unsupported source-store schema version %s" % row["version"])
+            else:
+                version = row["version"]
+                if version == 1:
+                    columns = {
+                        item["name"] for item in db.execute(
+                            "PRAGMA table_info(source_locations)"
+                        ).fetchall()
+                    }
+                    if "metadata_json" not in columns:
+                        db.execute(
+                            "ALTER TABLE source_locations ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                        )
+                    version = 2
+                if version == 2:
+                    db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
+                elif version != SCHEMA_VERSION:
+                    raise RuntimeError("unsupported source-store schema version %s" % version)
 
     def save(self, document: SourceDocument, original_content: Optional[bytes] = None) -> str:
         """Atomically save raw bytes, source location, extraction and passage records."""
@@ -224,3 +305,234 @@ class SQLiteSourceStore:
                 dict(row, metadata=json.loads(row["metadata_json"]))
                 for row in rows
             ]
+
+
+    def save_extraction_run(self, run) -> str:
+        """Persist the method/model/prompt provenance for a structured extraction run."""
+        with self._connection() as db:
+            db.execute("""
+                INSERT OR IGNORE INTO extraction_runs (
+                    run_id, task_type, method, status, provider, model, model_version,
+                    prompt_version, configuration_json, started_at, completed_at, error
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                run.run_id, run.task_type, run.method, run.status, run.provider,
+                run.model, run.model_version, run.prompt_version,
+                json.dumps(run.configuration, sort_keys=True), run.started_at,
+                run.completed_at, run.error,
+            ))
+        return run.run_id
+
+    def update_extraction_run(
+        self, run_id: str, status: str, error: Optional[str] = None,
+        completed_at: Optional[str] = None,
+    ) -> None:
+        """Record completion or failure without discarding partial extraction output."""
+        from .research_records import RUN_STATUSES
+        if status not in RUN_STATUSES:
+            raise ValueError("unsupported extraction run status: %s" % status)
+        if status in {"completed", "failed", "cancelled"} and completed_at is None:
+            from datetime import datetime, timezone
+            completed_at = datetime.now(timezone.utc).isoformat()
+        with self._connection() as db:
+            cursor = db.execute("""
+                UPDATE extraction_runs
+                SET status = ?, error = ?, completed_at = ?
+                WHERE run_id = ?
+            """, (status, error, completed_at, run_id))
+            if cursor.rowcount == 0:
+                raise ValueError("unknown extraction run: %s" % run_id)
+
+    def get_extraction_run(self, run_id: str):
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT * FROM extraction_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            result["configuration"] = json.loads(result.pop("configuration_json"))
+            return result
+
+    def _require_span(self, db, span_id: str):
+        row = db.execute("""
+            SELECT p.span_id, p.char_start, p.char_end, p.text,
+                   p.page_number, p.section_path_json, p.extraction_id,
+                   de.document_id, de.extracted_text
+            FROM passages p
+            JOIN document_extractions de ON de.extraction_id = p.extraction_id
+            WHERE p.span_id = ?
+        """, (span_id,)).fetchone()
+        if row is None:
+            raise ValueError("unknown source passage: %s" % span_id)
+        return row
+
+    def save_claim(self, claim) -> str:
+        """Save a source-scoped claim anchored to the passage it was extracted from."""
+        with self._connection() as db:
+            self._require_span(db, claim.origin_span_id)
+            if db.execute(
+                "SELECT 1 FROM extraction_runs WHERE run_id = ?",
+                (claim.extraction_run_id,),
+            ).fetchone() is None:
+                raise ValueError("unknown extraction run: %s" % claim.extraction_run_id)
+            db.execute("""
+                INSERT OR IGNORE INTO claims (
+                    claim_id, text, normalized_text, claim_type, origin_span_id,
+                    extraction_run_id, attributes_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                claim.claim_id, claim.text, claim.normalized_text, claim.claim_type,
+                claim.origin_span_id, claim.extraction_run_id,
+                json.dumps(claim.attributes, sort_keys=True),
+            ))
+        return claim.claim_id
+
+    def save_evidence(self, evidence) -> str:
+        """Save an exact source excerpt; reject offsets or quotes that do not match."""
+        with self._connection() as db:
+            span = self._require_span(db, evidence.span_id)
+            if db.execute(
+                "SELECT 1 FROM extraction_runs WHERE run_id = ?",
+                (evidence.extraction_run_id,),
+            ).fetchone() is None:
+                raise ValueError("unknown extraction run: %s" % evidence.extraction_run_id)
+            if evidence.char_start < span["char_start"] or evidence.char_end > span["char_end"]:
+                raise ValueError("evidence offsets fall outside the anchored passage")
+            if span["extracted_text"][evidence.char_start:evidence.char_end] != evidence.quote_text:
+                raise ValueError("evidence quote does not match the exact source text")
+            db.execute("""
+                INSERT OR IGNORE INTO evidence_records (
+                    evidence_id, span_id, extraction_run_id, quote_text,
+                    char_start, char_end, evidence_type, attributes_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                evidence.evidence_id, evidence.span_id, evidence.extraction_run_id,
+                evidence.quote_text, evidence.char_start, evidence.char_end,
+                evidence.evidence_type, json.dumps(evidence.attributes, sort_keys=True),
+            ))
+        return evidence.evidence_id
+
+    def link_claim_evidence(self, link) -> str:
+        """Link a claim to evidence with an explicit stance and extraction confidence."""
+        with self._connection() as db:
+            db.execute("""
+                INSERT OR IGNORE INTO claim_evidence (
+                    relation_id, claim_id, evidence_id, extraction_run_id,
+                    stance, confidence, rationale
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                link.relation_id, link.claim_id, link.evidence_id,
+                link.extraction_run_id, link.stance, link.confidence, link.rationale,
+            ))
+        return link.relation_id
+
+    def save_method(self, method) -> str:
+        """Save a research method anchored to the passage describing it."""
+        with self._connection() as db:
+            self._require_span(db, method.origin_span_id)
+            db.execute("""
+                INSERT OR IGNORE INTO research_methods (
+                    method_id, name, normalized_name, method_type, description,
+                    origin_span_id, extraction_run_id, attributes_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                method.method_id, method.name, method.normalized_name,
+                method.method_type, method.description, method.origin_span_id,
+                method.extraction_run_id, json.dumps(method.attributes, sort_keys=True),
+            ))
+        return method.method_id
+
+    def link_claim_method(self, link) -> str:
+        """Link a claim to the research method used to produce or evaluate it."""
+        with self._connection() as db:
+            db.execute("""
+                INSERT OR IGNORE INTO claim_methods (
+                    relation_id, claim_id, method_id, extraction_run_id, relation_type
+                ) VALUES (?, ?, ?, ?, ?)
+            """, (
+                link.relation_id, link.claim_id, link.method_id,
+                link.extraction_run_id, link.relation_type,
+            ))
+        return link.relation_id
+
+    def get_claim(self, claim_id: str):
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT * FROM claims WHERE claim_id = ?", (claim_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            result["attributes"] = json.loads(result.pop("attributes_json"))
+            return result
+
+    def list_claims_for_document(self, document_id: str):
+        """List claims originating in any passage/extraction of this document."""
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT c.*, p.char_start AS origin_char_start,
+                       p.char_end AS origin_char_end, p.page_number,
+                       p.section_path_json, de.extraction_id, de.document_id
+                FROM claims c
+                JOIN passages p ON p.span_id = c.origin_span_id
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                WHERE de.document_id = ?
+                ORDER BY c.rowid
+            """, (document_id,)).fetchall()
+            return [
+                dict(row, attributes=json.loads(row["attributes_json"]),
+                     section_path=json.loads(row["section_path_json"]))
+                for row in rows
+            ]
+
+    def list_evidence_for_claim(self, claim_id: str):
+        """Return linked evidence with its source passage and document provenance."""
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT ce.relation_id, ce.stance, ce.confidence, ce.rationale,
+                       e.evidence_id, e.quote_text, e.char_start, e.char_end,
+                       e.evidence_type, e.extraction_run_id,
+                       p.span_id, p.page_number, p.section_path_json,
+                       p.extraction_id, de.document_id
+                FROM claim_evidence ce
+                JOIN evidence_records e ON e.evidence_id = ce.evidence_id
+                JOIN passages p ON p.span_id = e.span_id
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                WHERE ce.claim_id = ?
+                ORDER BY ce.rowid
+            """, (claim_id,)).fetchall()
+            return [
+                dict(row, section_path=json.loads(row["section_path_json"]))
+                for row in rows
+            ]
+
+    def list_methods_for_document(self, document_id: str):
+        """List research methods and the passages that describe them."""
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT m.*, p.page_number, p.char_start, p.char_end,
+                       p.section_path_json, de.document_id
+                FROM research_methods m
+                JOIN passages p ON p.span_id = m.origin_span_id
+                JOIN document_extractions de ON de.extraction_id = p.extraction_id
+                WHERE de.document_id = ?
+                ORDER BY m.rowid
+            """, (document_id,)).fetchall()
+            return [
+                dict(row, attributes=json.loads(row["attributes_json"]),
+                     section_path=json.loads(row["section_path_json"]))
+                for row in rows
+            ]
+
+    def list_claim_methods(self, claim_id: str):
+        with self._connection() as db:
+            rows = db.execute("""
+                SELECT cm.relation_id, cm.relation_type, m.method_id, m.name,
+                       m.method_type, m.description, m.origin_span_id
+                FROM claim_methods cm
+                JOIN research_methods m ON m.method_id = cm.method_id
+                WHERE cm.claim_id = ?
+                ORDER BY cm.rowid
+            """, (claim_id,)).fetchall()
+            return [dict(row) for row in rows]
