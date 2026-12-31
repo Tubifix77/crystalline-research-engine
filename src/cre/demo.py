@@ -45,7 +45,7 @@ def main(argv=None):
 
     def embed(texts):
         options = {"allow_random_fallback": True} if args.allow_random_fallback else {}
-        return embed_sentences(texts, **options)
+        return embed_sentences(texts, return_metadata=True, **options)
 
     print("=" * 70)
     print("Crystalline Research Engine — Research Lattice Demo")
@@ -59,7 +59,10 @@ def main(argv=None):
     texts = [abstract for _, abstract in documents]
 
     print(f"\nEmbedding {len(texts)} research abstracts...")
-    embeddings = embed(texts)
+    embeddings, provenance = embed(texts)
+    print(f"  Embedding backend: {provenance['backend']}")
+    print(f"  Embedding model: {provenance['model'] or 'not recorded'}")
+    print(f"  Semantic embeddings: {provenance['semantic']}")
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise RuntimeError(
             f"Embedding backend returned {embeddings.shape}; "
@@ -88,7 +91,18 @@ def main(argv=None):
 
     query_text = "quantum computing and error correction"
     print(f"\nQuerying: {query_text!r}")
-    query_embedding = embed([query_text])[0]
+    query_embeddings, query_provenance = embed([query_text])
+    if query_provenance != provenance:
+        raise RuntimeError(
+            "Query and lattice embeddings came from different backends or models; "
+            "refusing to compare vectors from different embedding spaces."
+        )
+    if query_embeddings.ndim != 2 or query_embeddings.shape != (1, embeddings.shape[1]):
+        raise RuntimeError(
+            f"Query embedding backend returned {query_embeddings.shape}; "
+            f"expected (1, {embeddings.shape[1]})."
+        )
+    query_embedding = query_embeddings[0]
     results = AcousticQueryEngine(lattice).strike_query(
         query_embedding,
         np.zeros(3),
