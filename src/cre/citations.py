@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 import re
+import math
 from typing import Dict, List, Optional, Tuple
 from uuid import uuid4
 
@@ -350,7 +351,12 @@ class CitationVerificationRecord:
         if status == "completed":
             if verdict not in VERIFICATION_VERDICTS:
                 raise ValueError("unsupported citation support verdict")
-            if confidence is None or not 0.0 <= confidence <= 1.0:
+            if (
+                isinstance(confidence, bool)
+                or not isinstance(confidence, (int, float))
+                or not math.isfinite(confidence)
+                or not 0.0 <= confidence <= 1.0
+            ):
                 raise ValueError("completed verification requires confidence between 0 and 1")
             if not isinstance(rationale, str) or not rationale.strip():
                 raise ValueError("completed verification requires a rationale")
