@@ -760,7 +760,7 @@ def test_evidence_record_requires_offsets_for_repeated_excerpt():
     )
     with pytest.raises(ValueError, match="exactly once"):
         EvidenceRecord.from_span(
-            document.spans[0], "run", quote_text="Same result"
+            document.spans[0], "run", quote_text="result"
         )
 
 
