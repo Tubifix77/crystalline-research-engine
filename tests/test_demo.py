@@ -16,7 +16,7 @@ def test_demo_uses_embedding_backend_dimension(monkeypatch, capsys):
 
     monkeypatch.setattr(demo, "embed_sentences", fake_embed_sentences)
 
-    demo.main()
+    demo.main([])
 
     output = capsys.readouterr().out
     assert "Nodes: 15" in output

@@ -50,7 +50,9 @@ The default installation does not install an embedding model. For meaningful sem
 - **Local Ollama:** `pip install ".[ollama]"`, then make sure Ollama is running and `nomic-embed-text` is available (`ollama pull nomic-embed-text`).
 - **Sentence Transformers:** `pip install ".[sentence-transformers]"`; the model is downloaded the first time embeddings are requested.
 
-If neither backend is available, the helper warns and uses random vectors for demonstration only. Those vectors are not meaningful semantic embeddings.
+The embedding helper tries Sentence Transformers first, then Ollama's nomic-embed-text and all-minilm models. If no semantic backend works, it raises EmbeddingBackendUnavailable with setup instructions. It no longer silently substitutes random vectors, because that would create meaningless similarities, graph edges, and PCA positions.
+
+For a deliberately non-semantic toy demonstration only, callers may explicitly use embed_sentences(texts, allow_random_fallback=True). The command-line tools expose the same opt-in as --allow-random-fallback. This emits a runtime warning. Do not use this option for research, comparisons, or exported semantic lattices.
 
 ### Option 1: Lightweight HTTP Server
 

@@ -1,5 +1,7 @@
 """Terminal demo for the Crystalline Research Engine."""
 
+import argparse
+
 import numpy as np
 
 from cre.core_storage import KnowledgeNode, PhaseChangeLattice
@@ -32,7 +34,19 @@ ABSTRACTS = {
 }
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Run the Crystalline Research Engine demo.")
+    parser.add_argument(
+        "--allow-random-fallback",
+        action="store_true",
+        help="Use explicitly non-semantic random vectors (demo/testing only).",
+    )
+    args = parser.parse_args(argv)
+
+    def embed(texts):
+        options = {"allow_random_fallback": True} if args.allow_random_fallback else {}
+        return embed_sentences(texts, **options)
+
     print("=" * 70)
     print("Crystalline Research Engine — Research Lattice Demo")
     print("=" * 70)
@@ -45,7 +59,7 @@ def main():
     texts = [abstract for _, abstract in documents]
 
     print(f"\nEmbedding {len(texts)} research abstracts...")
-    embeddings = embed_sentences(texts)
+    embeddings = embed(texts)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise RuntimeError(
             f"Embedding backend returned {embeddings.shape}; "
@@ -61,7 +75,7 @@ def main():
         node.metadata.update({"topic": topic, "abstract": abstract})
         lattice.add_node(node)
 
-    print(f"\nLattice statistics:")
+    print("\nLattice statistics:")
     print(f"  Nodes: {len(lattice.nodes)}")
     print(f"  Edges: {len(lattice.edges)}")
     if lattice.edges:
@@ -74,7 +88,7 @@ def main():
 
     query_text = "quantum computing and error correction"
     print(f"\nQuerying: {query_text!r}")
-    query_embedding = embed_sentences([query_text])[0]
+    query_embedding = embed([query_text])[0]
     results = AcousticQueryEngine(lattice).strike_query(
         query_embedding,
         np.zeros(3),
