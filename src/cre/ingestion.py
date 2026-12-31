@@ -404,6 +404,8 @@ def ingest_file(path: str, metadata: Optional[Dict[str, object]] = None, *,
         metadata=metadata,
         ocr=ocr,
         ocr_language=ocr_language,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
     )
 
 
@@ -564,6 +566,8 @@ def ingest_url(
         metadata=source_metadata,
         ocr=ocr,
         ocr_language=ocr_language,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
     )
 
 
