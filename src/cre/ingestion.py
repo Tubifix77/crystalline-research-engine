@@ -77,6 +77,10 @@ class _HTMLTextExtractor(HTMLParser):
         "advert", "advertisement", "banner", "modal", "popup", "toolbar",
         "sidebar", "menu", "search",
     }
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -95,7 +99,10 @@ class _HTMLTextExtractor(HTMLParser):
         if tag == "title":
             self.in_title = True
         attributes = {key.lower(): value for key, value in attrs if value is not None}
-        class_tokens = set((attributes.get("class") or "").casefold().replace("_", "-").split())
+        class_values = (attributes.get("class") or "").casefold().split()
+        class_tokens = set(class_values)
+        for value in class_values:
+            class_tokens.update(re.split(r"[-_]+", value))
         id_token = (attributes.get("id") or "").casefold().replace("_", "-")
         is_boilerplate = (
             "hidden" in attributes
@@ -103,7 +110,7 @@ class _HTMLTextExtractor(HTMLParser):
             or bool(class_tokens.intersection(self.BOILERPLATE_CLASS_TOKENS))
             or id_token in self.BOILERPLATE_CLASS_TOKENS
         )
-        if is_boilerplate and tag not in self.IGNORED_TAGS:
+        if is_boilerplate and tag not in self.IGNORED_TAGS and tag not in self.VOID_TAGS:
             self.ignored_depth += 1
             self.ignored_elements.append(tag)
         if tag == "meta" and attributes.get("content"):
