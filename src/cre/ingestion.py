@@ -20,7 +20,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "2"
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".html", ".htm", ".pdf"}
 
 
@@ -71,6 +71,7 @@ class _HTMLTextExtractor(HTMLParser):
         self.parts: List[str] = []
         self.ignored_depth = 0
         self.title_parts: List[str] = []
+        self.meta: Dict[str, List[str]] = {}
         self.in_title = False
 
     def handle_starttag(self, tag: str, attrs) -> None:
@@ -79,8 +80,17 @@ class _HTMLTextExtractor(HTMLParser):
             self.ignored_depth += 1
         if tag == "title":
             self.in_title = True
+        attributes = {key.lower(): value for key, value in attrs if value is not None}
+        if tag == "meta" and attributes.get("content"):
+            key = (attributes.get("name") or attributes.get("property")
+                   or attributes.get("http-equiv") or "").strip().lower()
+            if key:
+                self.meta.setdefault(key, []).append(attributes["content"].strip())
         if not self.ignored_depth and tag in self.BLOCK_TAGS:
-            self.parts.append("\n")
+            if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+                self.parts.append("\n" + "#" * int(tag[1]) + " ")
+            else:
+                self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
@@ -107,6 +117,47 @@ def _decode_text(raw: bytes) -> str:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         return raw.decode("utf-8", errors="replace")
+
+
+_PDF_SECTION_NAMES = {
+    "abstract", "introduction", "background", "related work", "literature review",
+    "methods", "methodology", "materials and methods", "experimental setup",
+    "results", "discussion", "conclusion", "conclusions", "limitations",
+    "acknowledgments", "acknowledgements", "references", "bibliography",
+    "works cited", "appendix", "supplementary material",
+}
+
+
+def _section_heading(paragraph: str, markdown: bool, page_number: Optional[int]):
+    if markdown:
+        match = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", paragraph)
+        if match:
+            return len(match.group(1)), match.group(2).strip()
+    if page_number is not None:
+        match = re.match(
+            r"^(?:(\d+(?:\.\d+)*)(?:[.)]?\s+))?(.+?)\s*[:.]?$",
+            paragraph,
+        )
+        if match and match.group(2).strip().casefold() in _PDF_SECTION_NAMES:
+            number = match.group(1)
+            level = number.count(".") + 1 if number else 1
+            return level, match.group(2).strip()
+    return None
+
+
+def _separate_pdf_headings(text: str, page_number: int) -> str:
+    """Give recognized PDF section headings their own paragraph boundaries."""
+    output: List[str] = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        stripped = line.strip()
+        if stripped and _section_heading(stripped, False, page_number):
+            if output and output[-1] != "":
+                output.append("")
+            output.append(stripped)
+            output.append("")
+        else:
+            output.append(line)
+    return "\n".join(output)
 
 
 def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
@@ -137,14 +188,13 @@ def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
             start = page_offset + match.start() + leading
             end = start + len(paragraph)
             section_path: Tuple[str, ...] = ()
-            if markdown:
-                heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", paragraph)
-                if heading:
-                    level = len(heading.group(1))
-                    title = heading.group(2).strip()
-                    section_stack[:] = [(n, value) for n, value in section_stack if n < level]
-                    section_stack.append((level, title))
-                    continue
+            heading = _section_heading(paragraph, markdown, page_number)
+            if heading:
+                level, section_title = heading
+                section_stack[:] = [(n, value) for n, value in section_stack if n < level]
+                section_stack.append((level, section_title))
+                continue
+            if markdown or page_number is not None:
                 section_path = tuple(value for _, value in section_stack)
 
             span_text = paragraph
@@ -186,6 +236,9 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
     doc_metadata: Dict[str, object] = dict(metadata or {})
     pages: List[Tuple[Optional[int], str]]
     method: str
+    html_meta: Dict[str, List[str]] = {}
+    html_title: Optional[str] = None
+    pdf_info: Dict[str, str] = {}
     title = Path(name).stem or name
 
     if suffix == ".pdf":
@@ -200,8 +253,18 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
                 text = page.extract_text() or ""
                 if not text.strip():
                     warnings.append("Page %d contains no extractable text; OCR is not performed." % (index + 1))
-                pages.append((index + 1, text))
+                pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
             doc_metadata["page_count"] = len(reader.pages)
+            pdf_metadata = reader.metadata
+            if pdf_metadata:
+                for key in ("title", "author", "subject", "keywords", "creator", "producer"):
+                    value = getattr(pdf_metadata, key, None)
+                    if value:
+                        pdf_info[key] = str(value).strip()
+                if pdf_info.get("title"):
+                    title = pdf_info["title"]
+                if pdf_info:
+                    doc_metadata["pdf_info"] = dict(pdf_info)
             method = "pypdf"
         except IngestionError:
             raise
@@ -214,8 +277,10 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         parser = _HTMLTextExtractor()
         parser.feed(_decode_text(raw))
         pages = [(None, "".join(parser.parts))]
+        html_meta = parser.meta
         if parser.title_parts:
-            title = " ".join(" ".join(parser.title_parts).split())
+            html_title = " ".join(" ".join(parser.title_parts).split())
+            title = html_title
         method = "html.parser"
         media_type = "text/html"
     else:
@@ -227,12 +292,22 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         media_type = "text/markdown" if suffix in {".md", ".markdown"} else "text/plain"
 
     extracted_text, spans = _make_spans(
-        document_id, pages, markdown=suffix in {".md", ".markdown"}, extractor_version=EXTRACTOR_VERSION
+        document_id, pages, markdown=suffix in {".md", ".markdown", ".html", ".htm"}, extractor_version=EXTRACTOR_VERSION
     )
     if not extracted_text.strip():
         warnings.append("No extractable text was found.")
     if not spans:
         warnings.append("No non-empty passages were produced.")
+
+    from .bibliography import extract_bibliographic_metadata
+    bibliographic = extract_bibliographic_metadata(
+        extracted_text, html_meta=html_meta, pdf_info=pdf_info,
+        spans=spans, html_title=html_title,
+    )
+    if bibliographic:
+        doc_metadata["bibliographic"] = bibliographic
+        if bibliographic.get("title"):
+            title = str(bibliographic["title"])
 
     doc_metadata.setdefault("filename", name)
     doc_metadata.setdefault("source_type", "local_file")
