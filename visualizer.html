@@ -202,8 +202,12 @@
         ? JSON.stringify(metadata,null,2)
         : (metadata.abstract||record.raw.abstract||record.raw.description||'No abstract was included in this lattice export.');
       $('inspect-id').textContent=record.id;
+      $('inspect-links').previousElementSibling.textContent='Connections';
+      $('inspect-dim').previousElementSibling.textContent=currentMode==='research'?'Type / assessment':'Embedding';
       $('inspect-links').textContent=record.degree;
-      $('inspect-dim').textContent=record.type||'concept';
+      $('inspect-dim').textContent=currentMode==='research'
+        ? record.type
+        : (record.embeddingSize?record.embeddingSize+' dimensions':'Not supplied');
       nodeRecords.forEach(n=>{n.mesh.material.emissiveIntensity=n===record?0.32:0.1;n.mesh.scale.setScalar(n===record?1.32:1);});
     }
     function setEdgeSelection(edge){
@@ -220,6 +224,8 @@
         metadata:edge.metadata
       },null,2);
       $('inspect-id').textContent=edge.id;
+      $('inspect-links').previousElementSibling.textContent='Relationship weight';
+      $('inspect-dim').previousElementSibling.textContent='Assessment';
       $('inspect-links').textContent=String(edge.weight);
       $('inspect-dim').textContent=edge.assessmentState||edge.polarity;
     }
