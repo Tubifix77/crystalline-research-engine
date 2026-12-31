@@ -11,7 +11,7 @@ from typing import Optional
 from .ingestion import SourceDocument
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class SQLiteSourceStore:
@@ -56,6 +56,7 @@ class SQLiteSourceStore:
                     source_location_id TEXT PRIMARY KEY,
                     document_id TEXT NOT NULL REFERENCES documents(document_id),
                     source_uri TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
                     UNIQUE(document_id, source_uri)
                 );
                 CREATE TABLE IF NOT EXISTS document_extractions (
@@ -93,6 +94,11 @@ class SQLiteSourceStore:
             row = db.execute("SELECT version FROM schema_info LIMIT 1").fetchone()
             if row is None:
                 db.execute("INSERT INTO schema_info(version) VALUES (?)", (SCHEMA_VERSION,))
+            elif row["version"] == 1:
+                db.execute(
+                    "ALTER TABLE source_locations ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
+                db.execute("UPDATE schema_info SET version = ?", (SCHEMA_VERSION,))
             elif row["version"] != SCHEMA_VERSION:
                 raise RuntimeError("unsupported source-store schema version %s" % row["version"])
 
@@ -119,8 +125,14 @@ class SQLiteSourceStore:
             ).hexdigest()
             db.execute("""
                 INSERT OR IGNORE INTO source_locations
-                (source_location_id, document_id, source_uri) VALUES (?, ?, ?)
-            """, (location_id, document.document_id, document.source_uri))
+                (source_location_id, document_id, source_uri, metadata_json)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(document_id, source_uri)
+                DO UPDATE SET metadata_json = excluded.metadata_json
+            """, (
+                location_id, document.document_id, document.source_uri,
+                json.dumps(document.metadata, sort_keys=True),
+            ))
             db.execute("""
                 INSERT OR IGNORE INTO document_extractions (
                     extraction_id, document_id, media_type, title, metadata_json,
@@ -205,7 +217,10 @@ class SQLiteSourceStore:
         """Return all known source locations for a content-addressed document."""
         with self._connection() as db:
             rows = db.execute("""
-                SELECT source_location_id, source_uri
+                SELECT source_location_id, source_uri, metadata_json
                 FROM source_locations WHERE document_id = ? ORDER BY source_uri
             """, (document_id,)).fetchall()
-            return [dict(row) for row in rows]
+            return [
+                dict(row, metadata=json.loads(row["metadata_json"]))
+                for row in rows
+            ]
