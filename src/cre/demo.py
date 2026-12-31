@@ -1,6 +1,8 @@
 """Terminal demo for the Crystalline Research Engine."""
 
-import argparse\n\nimport numpy as np
+import argparse
+
+import numpy as np
 
 from cre.core_storage import KnowledgeNode, PhaseChangeLattice
 from cre.embedding import embed_sentences
@@ -33,6 +35,18 @@ ABSTRACTS = {
 
 
 def main(argv=None):
+    parser = argparse.ArgumentParser(description="Run the Crystalline Research Engine demo.")
+    parser.add_argument(
+        "--allow-random-fallback",
+        action="store_true",
+        help="Use explicitly non-semantic random vectors (demo/testing only).",
+    )
+    args = parser.parse_args(argv)
+
+    def embed(texts):
+        options = {"allow_random_fallback": True} if args.allow_random_fallback else {}
+        return embed_sentences(texts, **options)
+
     print("=" * 70)
     print("Crystalline Research Engine — Research Lattice Demo")
     print("=" * 70)
@@ -44,7 +58,8 @@ def main(argv=None):
     ]
     texts = [abstract for _, abstract in documents]
 
-    print(f"\nEmbedding {len(texts)} research abstracts...")
+    print(f"
+Embedding {len(texts)} research abstracts...")
     embeddings = embed(texts)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise RuntimeError(
@@ -61,19 +76,22 @@ def main(argv=None):
         node.metadata.update({"topic": topic, "abstract": abstract})
         lattice.add_node(node)
 
-    print(f"\nLattice statistics:")
+    print(f"
+Lattice statistics:")
     print(f"  Nodes: {len(lattice.nodes)}")
     print(f"  Edges: {len(lattice.edges)}")
     if lattice.edges:
         weights = list(lattice.edges.values())
         print(f"  Edge stiffness range: [{min(weights):.3f}, {max(weights):.3f}]")
 
-    print("\nRelaxing lattice (3 steps)...")
+    print("
+Relaxing lattice (3 steps)...")
     for _ in range(3):
         lattice.relax_step()
 
     query_text = "quantum computing and error correction"
-    print(f"\nQuerying: {query_text!r}")
+    print(f"
+Querying: {query_text!r}")
     query_embedding = embed([query_text])[0]
     results = AcousticQueryEngine(lattice).strike_query(
         query_embedding,
@@ -81,11 +99,13 @@ def main(argv=None):
         steps=20,
     )
 
-    print(f"\nTop {min(3, len(results))} matching nodes:")
+    print(f"
+Top {min(3, len(results))} matching nodes:")
     for rank, node in enumerate(results[:3], start=1):
         print(f"  {rank}. {node.id} [{node.metadata['topic']}] — amplitude {node.amplitude:.4f}")
 
-    print("\nDemo completed.")
+    print("
+Demo completed.")
     print("=" * 70)
 
 
