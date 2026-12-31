@@ -5,8 +5,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
 from typing import Dict, Optional
-import json
-import re
 import unicodedata
 from uuid import uuid4
 
