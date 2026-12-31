@@ -72,7 +72,10 @@ def test_main_generates_the_default_dataset(tmp_path, monkeypatch):
     monkeypatch.setattr(
         visualize,
         "embed_sentences",
-        lambda texts: np.ones((len(texts), 4), dtype=float),
+        lambda texts, **kwargs: (
+            np.ones((len(texts), 4), dtype=float),
+            {"backend": "test", "model": "fixture", "semantic": True},
+        ),
     )
     output_path = tmp_path / "generated.json"
 
