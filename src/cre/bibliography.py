@@ -13,8 +13,6 @@ _REFERENCE_HEADING_RE = re.compile(
     r"(?im)^\s*#{0,6}\s*(?:\d+(?:\.\d+)*[.)]?\s+)?"
     r"(?:references|bibliography|works cited)\s*#*\s*$"
 )
-_ABSTRACT_HEADING_RE = re.compile(r"(?i)^abstract$")
-
 
 def _first(meta: Dict[str, List[str]], *keys: str) -> Optional[str]:
     for key in keys:
@@ -173,6 +171,9 @@ def extract_bibliographic_metadata(
                    "dc.publisher", "prism.publicationname")
     if venue:
         result["venue"] = venue
+    subject = _first(meta, "dc.subject") or pdf.get("subject")
+    if subject:
+        result["subject"] = subject
 
     publication_date = _first(
         meta, "citation_publication_date", "citation_date", "dc.date",
