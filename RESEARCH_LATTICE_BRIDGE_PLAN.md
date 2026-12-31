@@ -35,11 +35,11 @@ Temporary working checklist for exporting CRE's real research graph into the 3D 
 - [x] Make node/edge selection expose the underlying claim, passage, source, citation, assessment status, and provenance.
 
 ## 4. Validate graph semantics and behaviour
-- [ ] Add exporter unit tests for stable IDs, deterministic output, provenance, filtering, and malformed/incomplete records.
-- [ ] Add fixtures covering source-checked model support, model-assessed contradiction, unassessed, conflicting, and integrity-failed relationships; document that human-review status is not yet persisted by CRE.
-- [ ] Add visualizer browser tests for both modes, edge styling/repulsion, selection details, and legacy compatibility.
-- [ ] Test empty, disconnected, large, and mixed-status graphs; guard against unsafe text/HTML and pathological layouts.
-- [ ] Add an end-to-end CLI-to-visualizer smoke test using a small seeded research database.
+- [x] Add exporter unit tests for stable IDs, deterministic output, provenance, filtering, and malformed/incomplete records.
+- [x] Add fixtures covering source-checked model support, model-assessed contradiction, unassessed, conflicting, and integrity-failed relationships; document that human-review status is not yet persisted by CRE.
+- [x] Add visualizer browser tests for both modes, edge styling/repulsion, selection details, and legacy compatibility.
+- [x] Test empty, disconnected, large, and mixed-status graphs; guard against unsafe text/HTML and pathological layouts.
+- [x] Add an end-to-end CLI-to-visualizer smoke test using a small seeded research database.
 - [ ] Run the complete CI suite and fix all regressions.
 
 ## 5. Document, review, and close out
