@@ -196,3 +196,25 @@ def test_ollama_extractor_requires_a_model_name():
     import pytest
     with pytest.raises(ValueError, match="model name"):
         OllamaClaimEvidenceExtractor("")
+
+
+def test_ollama_extraction_emits_passage_progress(tmp_path):
+    document, store = _store_document(tmp_path, "A source passage.")
+    events = []
+    extractor = OllamaClaimEvidenceExtractor(
+        "qwen2.5:7b", client=FakeOllamaClient([{"claims": []}]),
+        progress_callback=events.append,
+    )
+
+    summary = extractor.extract_document(store, document.document_id)
+
+    assert summary.passages_processed == 1
+    assert [event["status"] for event in events] == ["started", "completed"]
+    assert events[0]["passage_index"] == 1
+    assert events[0]["passage_total"] == 1
+
+
+def test_ollama_extractor_rejects_non_positive_request_timeout():
+    import pytest
+    with pytest.raises(ValueError, match="request_timeout"):
+        OllamaClaimEvidenceExtractor("qwen2.5:7b", request_timeout=0)
