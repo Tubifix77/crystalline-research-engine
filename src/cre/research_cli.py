@@ -27,6 +27,10 @@ def _parser():
     ingest = commands.add_parser("ingest", help="ingest local files and public HTTP(S) URLs")
     ingest.add_argument("sources", nargs="+")
     ingest.add_argument("--ocr", action="store_true", help="OCR scanned PDF pages (requires the ocr extra)")
+    ingest.add_argument("--timeout", type=float, default=15.0)
+    ingest.add_argument("--max-bytes", type=int, default=20 * 1024 * 1024)
+    ingest.add_argument("--max-pages", type=int, default=1000)
+    ingest.add_argument("--ocr-language", default="eng")
 
     extract = commands.add_parser("extract", help="extract claims, evidence, methods, and citations from a document")
     extract.add_argument("document_id")
@@ -83,6 +87,10 @@ def _parser():
     workflow.add_argument("--top-k", type=int, default=10)
     workflow.add_argument("--min-score", type=float, default=0.0)
     workflow.add_argument("--ocr", action="store_true")
+    workflow.add_argument("--timeout", type=float, default=15.0)
+    workflow.add_argument("--max-bytes", type=int, default=20 * 1024 * 1024)
+    workflow.add_argument("--max-pages", type=int, default=1000)
+    workflow.add_argument("--ocr-language", default="eng")
 
     return parser
 
@@ -92,7 +100,11 @@ def main(argv=None) -> int:
     assistant = ResearchAssistant(args.db)
     try:
         if args.command == "ingest":
-            result = assistant.ingest_sources(args.sources, ocr=args.ocr)
+            result = assistant.ingest_sources(
+                args.sources, ocr=args.ocr, timeout=args.timeout,
+                max_bytes=args.max_bytes, max_pages=args.max_pages,
+                ocr_language=args.ocr_language,
+            )
         elif args.command == "extract":
             result = assistant.extract_document(
                 args.document_id, args.model,
@@ -171,6 +183,10 @@ def main(argv=None) -> int:
                 top_k=args.top_k,
                 min_score=args.min_score,
                 ocr=args.ocr,
+                timeout=args.timeout,
+                max_bytes=args.max_bytes,
+                max_pages=args.max_pages,
+                ocr_language=args.ocr_language,
             )
         else:
             raise ValueError("unknown command")
