@@ -109,7 +109,7 @@ class SQLiteSourceStore:
             + document.extraction_method
         ).encode("utf-8")).hexdigest()
 
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("""
                 INSERT OR IGNORE INTO documents
                 (document_id, content_sha256, original_content) VALUES (?, ?, ?)
@@ -149,7 +149,7 @@ class SQLiteSourceStore:
 
     def get_document(self, document_id: str):
         """Return raw source bytes and the latest saved extraction, or None."""
-        with self._connect() as db:
+        with self._connection() as db:
             row = db.execute("""
                 SELECT d.document_id, d.content_sha256, d.original_content,
                        e.extraction_id, e.media_type, e.title, e.metadata_json,
@@ -171,7 +171,7 @@ class SQLiteSourceStore:
 
     def list_extractions(self, document_id: str):
         """List parser versions/methods, preserving historical extraction records."""
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute("""
                 SELECT extraction_id, extractor_version, extraction_method,
                        extraction_status
@@ -184,7 +184,7 @@ class SQLiteSourceStore:
 
         If extraction_id is omitted, the most recently saved extraction is used.
         """
-        with self._connect() as db:
+        with self._connection() as db:
             if extraction_id is None:
                 row = db.execute("""
                     SELECT extraction_id FROM document_extractions
@@ -203,7 +203,7 @@ class SQLiteSourceStore:
 
     def list_sources(self, document_id: str):
         """Return all known source locations for a content-addressed document."""
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute("""
                 SELECT source_location_id, source_uri
                 FROM source_locations WHERE document_id = ? ORDER BY source_uri
