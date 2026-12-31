@@ -60,6 +60,11 @@ def main():
         expect(page.locator("#node-count")).to_have_text(str(expected_nodes))
         expect(page.locator("#edge-count")).to_have_text(str(expected_edges))
         expect(page.locator("#topic-count")).to_have_text(str(expected_topics))
+        # The checked-in sample predates provenance metadata, so never imply it is semantic.
+        expect(page.locator("#provenance")).to_have_text(
+            "Embedding provenance unknown · legacy or unlabelled export"
+        )
+        expect(page.locator("#provenance")).to_have_class("unknown")
         expect(page.locator("#loading")).to_have_class("done")
         assert page.locator("#loading").evaluate(
             "(el) => getComputedStyle(el).pointerEvents === 'none'"
@@ -139,6 +144,46 @@ def main():
         if motion.get_attribute("title") != "Disabled by your reduced-motion preference":
             motion.click()
             expect(motion).to_have_attribute("aria-pressed", "true")
+
+        # Verify the two explicit provenance states, not only the legacy/unknown state.
+        semantic_state = dict(lattice_state)
+        semantic_state["embedding_provenance"] = {
+            "backend": "ollama", "model": "nomic-embed-text", "semantic": True
+        }
+        page.route(
+            "**/lattice_state.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(semantic_state),
+            ),
+        )
+        page.evaluate("window.visualizerReady = false")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("window.visualizerReady === true")
+        expect(page.locator("#provenance")).to_have_class("semantic")
+        expect(page.locator("#provenance")).to_contain_text(
+            "Semantic embeddings · ollama / nomic-embed-text"
+        )
+
+        demo_state = dict(lattice_state)
+        demo_state["embedding_provenance"] = {
+            "backend": "random-fallback", "model": None, "semantic": False
+        }
+        page.unroute("**/lattice_state.json")
+        page.route(
+            "**/lattice_state.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(demo_state),
+            ),
+        )
+        page.evaluate("window.visualizerReady = false")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("window.visualizerReady === true")
+        expect(page.locator("#provenance")).to_have_class("nonsemantic")
+        expect(page.locator("#provenance")).to_contain_text(
+            "NON-SEMANTIC DEMO · random-fallback"
+        )
 
         assert not page_errors, "Page errors: " + "; ".join(page_errors)
         assert not console_errors, "Console errors: " + "; ".join(console_errors)

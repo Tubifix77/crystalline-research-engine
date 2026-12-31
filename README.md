@@ -9,6 +9,7 @@ A research exploration environment built around a physics-inspired knowledge lat
 - **Concept Search** - Find nodes by identifier, title, or research domain
 - **Domain Navigation** - Filter the lattice by its actual topic metadata
 - **Node Inspection** - Select a concept to inspect its identifier, domain, embedding dimensions, and connection count
+- **Embedding Provenance** - A persistent status indicator distinguishes recorded semantic embeddings, explicitly non-semantic demo vectors, and legacy exports with unknown provenance
 - **Graph-Propagating Ripples** - Click a node to send a visible pulse through its connected concepts; clicking empty space creates a local positional ripple
 - **Visual Controls** - Toggle connections, labels, and ambient motion; reset the camera
 - **Topic Color Coding** - Visual differentiation by research domain:
@@ -63,6 +64,8 @@ python -m http.server 8000
 ```
 
 Every newly generated `lattice_state.json` includes an `embedding_provenance` object recording the backend, model and whether the vectors are semantic, plus `schema_version: 2`. Exports created before this field existed have unknown provenance; do not assume they were produced by a semantic backend.
+
+The visualizer displays the export's embedding provenance in its header. Semantic provenance is identified by backend and model; explicitly non-semantic demo vectors receive a warning; legacy exports without metadata are labelled unknown rather than being presented as semantic. This is provenance supplied by the exporter, not independent validation of embedding quality.
 
 The visualizer fetches `lattice_state.json`, so use an HTTP server rather than opening the HTML with `file://`. Three.js is loaded from jsDelivr, so the browser also needs internet access.
 
