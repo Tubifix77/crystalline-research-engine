@@ -23,7 +23,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
-EXTRACTOR_VERSION = "3"
+EXTRACTOR_VERSION = "4"
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".html", ".htm", ".pdf"}
 
 
@@ -67,12 +67,31 @@ class IngestionError(ValueError):
 class _HTMLTextExtractor(HTMLParser):
     BLOCK_TAGS = {"p", "div", "section", "article", "h1", "h2", "h3", "h4",
                   "h5", "h6", "li", "tr", "blockquote", "br"}
-    IGNORED_TAGS = {"script", "style", "noscript", "svg"}
+    IGNORED_TAGS = {
+        "script", "style", "noscript", "svg", "nav", "header", "footer",
+        "aside", "form", "button", "dialog",
+    }
+    BOILERPLATE_CLASS_NAMES = {
+        "site-header", "site-footer", "main-nav", "primary-nav", "navigation",
+        "breadcrumb", "breadcrumbs", "cookie-consent", "consent-banner",
+        "share-tools", "social-links", "advert", "advertisement", "ad-container",
+        "modal", "popup", "toolbar", "sidebar", "menu", "search",
+    }
+    BOILERPLATE_CLASS_PREFIXES = (
+        "site-header-", "site-footer-", "main-nav-", "primary-nav-",
+        "cookie-", "consent-", "share-", "social-", "advert-", "modal-",
+        "popup-", "toolbar-", "sidebar-", "breadcrumb-",
+    )
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: List[str] = []
         self.ignored_depth = 0
+        self.ignored_elements: List[str] = []
         self.title_parts: List[str] = []
         self.meta: Dict[str, List[str]] = {}
         self.in_title = False
@@ -81,9 +100,30 @@ class _HTMLTextExtractor(HTMLParser):
         tag = tag.lower()
         if tag in self.IGNORED_TAGS:
             self.ignored_depth += 1
+            self.ignored_elements.append(tag)
         if tag == "title":
             self.in_title = True
         attributes = {key.lower(): value for key, value in attrs if value is not None}
+        class_names = {
+            value.casefold().replace("_", "-")
+            for value in (attributes.get("class") or "").split()
+        }
+        id_name = (attributes.get("id") or "").casefold().replace("_", "-")
+
+        def is_boilerplate_name(value: str) -> bool:
+            return (
+                value in self.BOILERPLATE_CLASS_NAMES
+                or value.startswith(self.BOILERPLATE_CLASS_PREFIXES)
+            )
+        is_boilerplate = (
+            "hidden" in attributes
+            or attributes.get("aria-hidden", "").casefold() == "true"
+            or any(is_boilerplate_name(value) for value in class_names)
+            or is_boilerplate_name(id_name)
+        )
+        if is_boilerplate and tag not in self.IGNORED_TAGS and tag not in self.VOID_TAGS:
+            self.ignored_depth += 1
+            self.ignored_elements.append(tag)
         if tag == "meta" and attributes.get("content"):
             key = (attributes.get("name") or attributes.get("property")
                    or attributes.get("http-equiv") or "").strip().lower()
@@ -99,8 +139,11 @@ class _HTMLTextExtractor(HTMLParser):
         tag = tag.lower()
         if tag == "title":
             self.in_title = False
-        if tag in self.IGNORED_TAGS and self.ignored_depth:
-            self.ignored_depth -= 1
+        for index in range(len(self.ignored_elements) - 1, -1, -1):
+            if self.ignored_elements[index] == tag:
+                self.ignored_elements.pop(index)
+                self.ignored_depth -= 1
+                break
         if not self.ignored_depth and tag in self.BLOCK_TAGS:
             self.parts.append("\n")
 
@@ -646,7 +689,6 @@ class IngestionFailure:
     source: str
     error_type: str
     message: str
-
 
 @dataclass(frozen=True)
 class IngestionBatchResult:

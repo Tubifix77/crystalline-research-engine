@@ -53,6 +53,33 @@ def test_html_extraction_omits_script_and_style_content_and_reads_title():
     assert ".x" not in document.extracted_text
 
 
+def test_html_extraction_omits_semantic_and_class_marked_boilerplate():
+    raw = b"""<html><body>
+    <header><p>Skip to main content</p></header>
+    <nav><a>Home</a><a>Login</a></nav>
+    <div class="cookie-consent"><p>We use cookies.</p></div>
+    <div id="sidebar"><p>Related articles</p></div>
+    <div aria-hidden="true"><p>Hidden overlay text</p></div>
+    <main><article>
+      <h1>Programmable metamaterials</h1>
+      <p>Active unit cells enable tunable mechanical responses.</p>
+      <section class="research-banner search-analysis">
+        <p>Research on adaptive structures reveals a coupled response.</p>
+      </section>
+    </article></main>
+    <footer><p>Copyright notice</p></footer>
+    </body></html>"""
+    document = ingest_bytes(raw, "file:///paper.html", filename="paper.html")
+
+    assert "Active unit cells enable tunable mechanical responses." in document.extracted_text
+    assert "Research on adaptive structures reveals a coupled response." in document.extracted_text
+    for boilerplate in (
+        "Skip to main content", "Home", "Login", "We use cookies.",
+        "Related articles", "Hidden overlay text", "Copyright notice",
+    ):
+        assert boilerplate not in document.extracted_text
+
+
 def test_ingestion_rejects_empty_and_unsupported_sources():
     with pytest.raises(IngestionError, match="non-empty"):
         ingest_bytes(b"", "file:///empty.txt", filename="empty.txt")
@@ -124,7 +151,7 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     store = SQLiteSourceStore(str(tmp_path / "versions.sqlite3"))
     first_extraction = store.save(first, raw)
 
-    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "4")
+    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "5")
     second = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
     second_extraction = store.save(second, raw)
 
