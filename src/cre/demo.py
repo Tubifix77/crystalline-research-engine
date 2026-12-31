@@ -58,8 +58,7 @@ def main(argv=None):
     ]
     texts = [abstract for _, abstract in documents]
 
-    print(f"
-Embedding {len(texts)} research abstracts...")
+    print(f"\nEmbedding {len(texts)} research abstracts...")
     embeddings = embed(texts)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise RuntimeError(
@@ -76,22 +75,19 @@ Embedding {len(texts)} research abstracts...")
         node.metadata.update({"topic": topic, "abstract": abstract})
         lattice.add_node(node)
 
-    print(f"
-Lattice statistics:")
+    print("\nLattice statistics:")
     print(f"  Nodes: {len(lattice.nodes)}")
     print(f"  Edges: {len(lattice.edges)}")
     if lattice.edges:
         weights = list(lattice.edges.values())
         print(f"  Edge stiffness range: [{min(weights):.3f}, {max(weights):.3f}]")
 
-    print("
-Relaxing lattice (3 steps)...")
+    print("\nRelaxing lattice (3 steps)...")
     for _ in range(3):
         lattice.relax_step()
 
     query_text = "quantum computing and error correction"
-    print(f"
-Querying: {query_text!r}")
+    print(f"\nQuerying: {query_text!r}")
     query_embedding = embed([query_text])[0]
     results = AcousticQueryEngine(lattice).strike_query(
         query_embedding,
@@ -99,13 +95,11 @@ Querying: {query_text!r}")
         steps=20,
     )
 
-    print(f"
-Top {min(3, len(results))} matching nodes:")
+    print(f"\nTop {min(3, len(results))} matching nodes:")
     for rank, node in enumerate(results[:3], start=1):
         print(f"  {rank}. {node.id} [{node.metadata['topic']}] — amplitude {node.amplitude:.4f}")
 
-    print("
-Demo completed.")
+    print("\nDemo completed.")
     print("=" * 70)
 
 
