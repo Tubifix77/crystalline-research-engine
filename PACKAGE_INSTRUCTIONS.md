@@ -63,7 +63,7 @@ Your repository will contain:
 
 - **Source code:** `src/cre/` (all Python modules)
 - **Visualizer:** `visualizer.html` (standalone 3D visualization)
-- **Tests:** `test_visualizer.py`, `test_visualizer.html`
+- **Tests:** `test_visualizer.py` (maintained Playwright browser test)
 - **Documentation:** `README.md`
 - **Configuration:** `pyproject.toml`, `requirements.txt`, `setup.py`
 - **Data:** `lattice_state.json` (can be regenerated with `visualize.py`)
