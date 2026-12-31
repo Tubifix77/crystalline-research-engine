@@ -5,14 +5,12 @@ nodes. Those are downstream projections of immutable source documents and spans.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
-import json
 import re
-import mimetypes
 
 
 EXTRACTOR_VERSION = "1"
@@ -88,6 +86,7 @@ class _HTMLTextExtractor(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.in_title:
             self.title_parts.append(data)
+            return
         if not self.ignored_depth:
             self.parts.append(data)
 
@@ -103,7 +102,7 @@ def _decode_text(raw: bytes) -> str:
 
 
 def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
-                markdown: bool = False) -> Tuple[str, Tuple[TextSpan, ...]]:
+                markdown: bool = False, extractor_version: str = EXTRACTOR_VERSION) -> Tuple[str, Tuple[TextSpan, ...]]:
     chunks: List[str] = []
     spans: List[TextSpan] = []
     section_stack: List[Tuple[int, str]] = []
@@ -143,7 +142,7 @@ def _make_spans(document_id: str, pages: Sequence[Tuple[Optional[int], str]],
             span_text = paragraph
             span_hash = sha256(span_text.encode("utf-8")).hexdigest()
             identity = "%s:%s:%s:%s:%s" % (
-                document_id, page_number, ordinal, start, span_hash
+                document_id, extractor_version, page_number, ordinal, start, span_hash
             )
             spans.append(TextSpan(
                 span_id=sha256(identity.encode("utf-8")).hexdigest(),
@@ -186,14 +185,14 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
             from pypdf import PdfReader
             import io
             reader = PdfReader(io.BytesIO(raw), strict=False)
+            if getattr(reader, "is_encrypted", False):
+                raise IngestionError("encrypted PDFs are not supported")
             pages = []
             for index, page in enumerate(reader.pages):
                 text = page.extract_text() or ""
                 if not text.strip():
                     warnings.append("Page %d contains no extractable text; OCR is not performed." % (index + 1))
                 pages.append((index + 1, text))
-            if getattr(reader, "is_encrypted", False):
-                raise IngestionError("encrypted PDFs are not supported")
             doc_metadata["page_count"] = len(reader.pages)
             method = "pypdf"
         except IngestionError:
@@ -220,7 +219,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
         media_type = "text/markdown" if suffix in {".md", ".markdown"} else "text/plain"
 
     extracted_text, spans = _make_spans(
-        document_id, pages, markdown=suffix in {".md", ".markdown"}
+        document_id, pages, markdown=suffix in {".md", ".markdown"}, extractor_version=EXTRACTOR_VERSION
     )
     if not extracted_text.strip():
         warnings.append("No extractable text was found.")
