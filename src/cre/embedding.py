@@ -1,8 +1,13 @@
-"""Sentence embedding helpers with optional local backends."""
+"""Sentence embedding helpers with optional local semantic backends."""
 
 from typing import Iterable
+import warnings
 
 import numpy as np
+
+
+class EmbeddingBackendUnavailable(RuntimeError):
+    """Raised when no semantic embedding backend can produce vectors."""
 
 
 _sentence_transformer = None
@@ -21,10 +26,7 @@ def _normalize_rows(values, expected_rows):
         raise ValueError("embedding backend returned non-finite values")
     norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
     return np.divide(
-        embeddings,
-        norms,
-        out=np.zeros_like(embeddings),
-        where=norms > 1e-8,
+        embeddings, norms, out=np.zeros_like(embeddings), where=norms > 1e-8
     )
 
 
@@ -44,12 +46,14 @@ def _get_sentence_transformer():
     return _sentence_transformer
 
 
-def embed_sentences(sentences: Iterable[str]) -> np.ndarray:
-    """Return an NxD array of L2-normalized embeddings.
+def embed_sentences(
+    sentences: Iterable[str], *, allow_random_fallback: bool = False
+) -> np.ndarray:
+    """Return normalized sentence embeddings from a semantic backend.
 
-    Backend priority is sentence-transformers, then local Ollama
-    ``nomic-embed-text``, then ``all-minilm``. If no backend is available,
-    random normalized vectors are returned as an explicitly warned demo fallback.
+    Backend priority is Sentence Transformers, then Ollama nomic-embed-text,
+    then all-minilm. If none is usable, raise EmbeddingBackendUnavailable.
+    Random vectors require explicit opt-in and are never semantic.
     """
     sentence_list = list(sentences)
     if not sentence_list:
@@ -61,13 +65,14 @@ def embed_sentences(sentences: Iterable[str]) -> np.ndarray:
     if transformer is not None:
         try:
             values = transformer.encode(
-                sentence_list,
-                convert_to_numpy=True,
-                show_progress_bar=False,
+                sentence_list, convert_to_numpy=True, show_progress_bar=False
             )
             return _normalize_rows(values, len(sentence_list))
         except Exception as error:
-            print(f"Warning: sentence-transformers failed: {error}")
+            warnings.warn(
+                f"Sentence Transformers failed; trying Ollama: {error}",
+                RuntimeWarning, stacklevel=2,
+            )
 
     try:
         import ollama
@@ -80,14 +85,27 @@ def embed_sentences(sentences: Iterable[str]) -> np.ndarray:
                 response = ollama.embed(model=model, input=sentence_list)
                 return _normalize_rows(response["embeddings"], len(sentence_list))
             except Exception as error:
-                print(f"Warning: Ollama model {model!r} unavailable: {error}")
+                warnings.warn(
+                    f"Ollama model {model!r} unavailable; trying next backend: {error}",
+                    RuntimeWarning, stacklevel=2,
+                )
 
-    print(
-        "Warning: No embedding backend is available. "
-        "Using random vectors; these are not semantic embeddings."
+    if allow_random_fallback:
+        warnings.warn(
+            "Using explicitly requested random vectors. These are NOT semantic "
+            "embeddings and must not be interpreted as research relationships.",
+            RuntimeWarning, stacklevel=2,
+        )
+        random_vectors = np.random.randn(len(sentence_list), 768).astype(np.float32)
+        return _normalize_rows(random_vectors, len(sentence_list))
+
+    raise EmbeddingBackendUnavailable(
+        "No semantic embedding backend is available. Install and configure one: "
+        'pip install ".[ollama]" and run ollama pull nomic-embed-text, or '
+        'pip install ".[sentence-transformers]" (the model downloads on first use). '
+        "Random vectors are disabled by default; pass allow_random_fallback=True "
+        "only for non-semantic demonstrations."
     )
-    random_vectors = np.random.randn(len(sentence_list), 768).astype(np.float32)
-    return _normalize_rows(random_vectors, len(sentence_list))
 
 
 if __name__ == "__main__":  # pragma: no cover
