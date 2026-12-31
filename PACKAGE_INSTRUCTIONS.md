@@ -52,12 +52,24 @@ Use the document_id returned by ingestion in the next command. Citation verifica
 
 ## Run the visualizer
 
+The page has two modes. Export the mode you want, then serve the repository directory:
+
 ~~~powershell
+# Exploratory embedding-similarity lattice
 py visualize.py --output lattice_state.json
+
+# Research evidence graph from the existing SQLite workspace
+cre-research --db research.sqlite3 export-lattice --output research_lattice.json
+
+# Start the local server
 py -m http.server 8000
 ~~~
 
-Open http://localhost:8000/visualizer.html. Keep the server running while using the page. Three.js is loaded from jsDelivr, so the browser needs internet access.
+Open http://localhost:8000/visualizer.html and select **Exploratory** or **Research evidence**. The research export is read-only and can optionally be filtered by repeating `--document-id DOCUMENT_ID`. Keep `research_lattice.json` beside `visualizer.html`; that is the file loaded by research mode.
+
+Research mode shows persisted claims, evidence passages, and source locations. Green support and red repulsive contradiction edges appear only when stored-source integrity passes and a completed model assessment agrees with the persisted claim/evidence stance. Cyan edges show citation provenance; unassessed or conflicting relationships stay neutral. These are source-checked model assessments, not proof of factual truth. The visualizer does not infer evidence relationships from embedding similarity.
+
+Three.js is loaded from jsDelivr, so the browser needs internet access.
 
 ## Tests
 
