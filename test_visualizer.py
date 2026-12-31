@@ -435,11 +435,11 @@ def research_visualizer_edge_cases_browser_check():
         page.wait_for_function("window.visualizerMode === 'research'")
         expect(page.locator("#node-count")).to_have_text("3")
         expect(page.locator("#edge-count")).to_have_text("0")
-        snapshot = page.evaluate("window.visualizerGraphSnapshot()")
         motion = page.locator("#motion")
         if motion.get_attribute("aria-pressed") == "true":
             motion.click()
         page.get_by_role("button", name="Reset view").click()
+        snapshot = page.evaluate("window.visualizerGraphSnapshot()")
         unsafe_position = next(node["position"] for node in snapshot["nodes"] if node["id"] == "claim:unsafe")
         x, y = project_local_position_to_viewport(unsafe_position, 1440, 900)
         page.mouse.click(x, y)
