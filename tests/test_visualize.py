@@ -9,8 +9,8 @@ import visualize
 def test_default_documents_build_the_expected_lattice(monkeypatch):
     monkeypatch.setattr(
         visualize,
-        "embed_sentences",
-        lambda texts: np.ones((len(texts), 4), dtype=float),
+        "embed_sentences_with_provenance",
+        lambda texts: (np.ones((len(texts), 4), dtype=float), {"provider": "test", "model": "fixture", "semantic": True, "status": "ok"}),
     )
 
     lattice = visualize.build_lattice(visualize.DOCUMENTS)
@@ -58,6 +58,7 @@ def test_save_lattice_state_does_not_mutate_nodes(tmp_path):
 
     saved = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved["num_nodes"] == 1
+    assert saved["embedding_provenance"]["provider"] == "unknown"
     assert saved["nodes"][0]["metadata"]["topic"] == "Test"
 
 
@@ -73,6 +74,8 @@ def test_main_generates_the_default_dataset(tmp_path, monkeypatch):
 
     saved = json.loads(output_path.read_text(encoding="utf-8"))
     assert saved["num_nodes"] == 14
+    assert saved["embedding_provenance"]["provider"] == "test"
+    assert saved["embedding_provenance"]["semantic"] is True
     assert len(saved["nodes"]) == 14
 
 
@@ -95,7 +98,7 @@ def test_build_lattice_batches_embeddings_and_uses_pca_positions(monkeypatch):
 
     def fake_embed(texts):
         calls.append(list(texts))
-        return vectors
+        return vectors, {"provider": "test", "model": "fixture", "semantic": True, "status": "ok"}
 
     monkeypatch.setattr(visualize, "embed_sentences", fake_embed)
     lattice = visualize.build_lattice(documents)
@@ -112,3 +115,19 @@ def test_pca_rejects_empty_or_non_finite_embeddings():
         visualize.project_embeddings_to_3d(np.empty((0, 3)))
     with pytest.raises(ValueError, match="finite"):
         visualize.project_embeddings_to_3d(np.array([[1.0, np.nan]]))
+
+
+def test_random_fallback_flag_is_forwarded_to_embedding_backend(monkeypatch):
+    calls = []
+
+    def fake_embed(texts, **kwargs):
+        calls.append(kwargs)
+        return np.ones((len(texts), 4)), {
+            "provider": "numpy-random", "model": None,
+            "semantic": False, "status": "non-semantic-demo"
+        }
+
+    monkeypatch.setattr(visualize, "embed_sentences_with_provenance", fake_embed)
+    lattice = visualize.build_lattice(visualize.DOCUMENTS, allow_random_fallback=True)
+    assert calls == [{"allow_random_fallback": True}]
+    assert lattice.embedding_provenance["semantic"] is False
