@@ -6,7 +6,7 @@ import json
 import numpy as np
 
 from cre.core_storage import KnowledgeNode, PhaseChangeLattice
-from cre.embedding import embed_sentences
+from cre.embedding import embed_sentences_with_provenance
 
 
 # Keep the generator's source data aligned with the checked-in sample lattice.
@@ -60,9 +60,10 @@ def build_lattice(documents, *, allow_random_fallback=False):
         raise ValueError("each document must be an (id, topic, abstract) tuple") from None
 
     embedding_options = {"allow_random_fallback": True} if allow_random_fallback else {}
-    embeddings = np.asarray(
-        embed_sentences(list(abstracts), **embedding_options), dtype=float
+    embeddings, provenance = embed_sentences_with_provenance(
+        list(abstracts), **embedding_options
     )
+    embeddings = np.asarray(embeddings, dtype=float)
     if embeddings.ndim != 2 or embeddings.shape[0] != len(documents):
         raise ValueError(
             f"embedding backend returned {embeddings.shape}; "
@@ -83,6 +84,7 @@ def build_lattice(documents, *, allow_random_fallback=False):
         )
         node.metadata.update({"topic": topic, "abstract": abstract})
         lattice.add_node(node)
+    lattice.embedding_provenance = dict(provenance)
     return lattice
 
 
@@ -109,6 +111,9 @@ def save_lattice_state(lattice, path="lattice_state.json"):
         "nodes": nodes_data,
         "edges": edges_data,
         "baseline": lattice.baseline,
+        "embedding_provenance": getattr(lattice, "embedding_provenance", {
+            "provider": "unknown", "model": None, "semantic": None, "status": "unspecified"
+        }),
         "num_nodes": len(lattice.nodes),
         "num_edges": len(lattice.edges),
     }
