@@ -1,47 +1,77 @@
+import sys
+import types
+
 import numpy as np
 import pytest
 
-# Mock ollama module for tests
-import types
-import sys
+import cre.embedding as embedding_module
+from cre.embedding import EmbeddingBackendUnavailable, embed_sentences
 
-# Create a mock ollama with embed method
+
 class MockOllama:
     def embed(self, model: str, input: list):
-        # Return deterministic embeddings: each sentence gets a vector [len, len*2, len*3]
         embeddings = []
-        for s in input:
-            l = len(s)
-            embeddings.append([float(l), float(l * 2), float(l * 3)])
+        for sentence in input:
+            length = len(sentence)
+            embeddings.append([float(length), float(length * 2), float(length * 3)])
         return {"embeddings": embeddings}
 
-# Inject mock into sys.modules
-mock = MockOllama()
-sys.modules["ollama"] = types.SimpleNamespace(embed=mock.embed)
 
-# Now import the function
-import cre.embedding as embedding_module
-from cre.embedding import embed_sentences
+@pytest.fixture(autouse=True)
+def reset_transformer(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_sentence_transformer", None)
+    monkeypatch.setattr(embedding_module, "_sentence_transformer_checked", True)
 
 
 def test_embed_returns_l2_normalized_array(monkeypatch):
     monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ollama", types.SimpleNamespace(embed=MockOllama().embed))
     arr = embed_sentences(["a", "bb", "ccc"])
     assert isinstance(arr, np.ndarray)
     assert arr.shape == (3, 3)
-    # Check L2 normalization
-    norms = np.linalg.norm(arr, axis=1)
-    assert np.allclose(norms, 1.0, atol=1e-6)
-
+    np.testing.assert_allclose(np.linalg.norm(arr, axis=1), 1.0, atol=1e-6)
 
 
 def test_embed_accepts_one_shot_iterables(monkeypatch):
     monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ollama", types.SimpleNamespace(embed=MockOllama().embed))
     arr = embed_sentences(sentence for sentence in ["alpha", "beta"])
     assert arr.shape == (2, 3)
-    assert np.allclose(np.linalg.norm(arr, axis=1), 1.0, atol=1e-6)
+    np.testing.assert_allclose(np.linalg.norm(arr, axis=1), 1.0, atol=1e-6)
 
 
-def test_embed_empty_input_returns_empty_matrix():
-    arr = embed_sentences([])
-    assert arr.shape == (0, 0)
+def test_empty_input_returns_empty_matrix():
+    assert embed_sentences([]).shape == (0, 0)
+
+
+def test_missing_backends_raise_instead_of_returning_random_vectors(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ollama", None)
+    with pytest.raises(EmbeddingBackendUnavailable, match="No semantic embedding backend"):
+        embed_sentences(["a research sentence"])
+
+
+def test_random_fallback_requires_explicit_opt_in(monkeypatch):
+    monkeypatch.setattr(embedding_module, "_get_sentence_transformer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ollama", None)
+    monkeypatch.setattr(
+        embedding_module.np.random, "randn",
+        lambda rows, dimensions: np.ones((rows, dimensions)),
+    )
+    with pytest.warns(RuntimeWarning, match="NOT semantic"):
+        vectors = embed_sentences(["demo only"], allow_random_fallback=True)
+    assert vectors.shape == (1, 768)
+    np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-6)
+
+
+def test_invalid_backend_shape_is_not_hidden_by_random_fallback(monkeypatch):
+    class BrokenTransformer:
+        def encode(self, *args, **kwargs):
+            return np.ones((2, 3))
+
+    monkeypatch.setattr(
+        embedding_module, "_get_sentence_transformer", lambda: BrokenTransformer()
+    )
+    monkeypatch.setitem(sys.modules, "ollama", None)
+    with pytest.raises(ValueError, match="expected 1 rows"):
+        embed_sentences(["one sentence"])
