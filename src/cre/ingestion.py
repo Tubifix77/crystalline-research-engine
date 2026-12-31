@@ -450,6 +450,8 @@ def ingest_url(
     *,
     timeout: float = 15.0,
     max_bytes: int = 20 * 1024 * 1024,
+    ocr: bool = False,
+    ocr_language: str = "eng",
 ) -> SourceDocument:
     """Fetch and ingest a public HTTP(S) PDF, HTML, Markdown, or text URL.
 
