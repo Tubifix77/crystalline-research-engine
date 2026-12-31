@@ -298,6 +298,7 @@
     function buildGraph(data){
       if(!data||typeof data!=='object')throw new Error('Visualizer export must contain a JSON object.');
       if(currentMode==='research'&&data.graph_type!=='research_evidence')throw new Error('The research export has an unsupported graph_type.');
+      if(currentMode==='research'&&data.schema_version!==1)throw new Error('Unsupported research lattice export schema version: '+String(data.schema_version));
       renderGraphBadge(data);
       const rawNodes=Array.isArray(data.nodes)?data.nodes:Object.entries(data.node_embedding||{}).map(([id,pos])=>({id,position:pos}));
       if(!rawNodes.length&&currentMode!=='research')throw new Error('No nodes found in visualizer_data.json.');
@@ -355,6 +356,7 @@
       $('edge-legend').style.display=currentMode==='research'?'block':'none';
       window.visualizerMode=currentMode;
       window.visualizerLayoutSteps=0;
+      window.visualizerInitialPositions=nodeRecords.map(n=>({id:n.id,position:n.position.toArray()}));
       window.visualizerGraphSnapshot=()=>({
         mode:currentMode,
         nodes:nodeRecords.map(n=>({id:n.id,type:n.type,position:n.position.toArray()})),
@@ -504,6 +506,7 @@
         currentMode=mode;buildGraph(data);updateModeButtons();
       }catch(error){
         currentMode=previousMode;updateModeButtons();
+        $('mode-title').textContent=previousMode==='research'?'/ Research evidence':'/ Explorer';
         const badge=$('provenance');badge.className='unknown';
         badge.textContent=mode==='research'?'Research export unavailable · run cre-research export-lattice':'Exploratory export unavailable';
         badge.title=error.message;

@@ -38,6 +38,7 @@ def main():
             args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
         )
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
         # Attach listeners before navigation so startup exceptions cannot be missed.
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
@@ -308,6 +309,7 @@ def research_evidence_mode_browser_check():
             args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
         )
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
             "console",
@@ -344,11 +346,17 @@ def research_evidence_mode_browser_check():
         assert contradiction["polarity"] == "repel"
         assert contradiction["assessment_state"] == "source_checked_model_assessed_contradiction"
 
-        page.wait_for_function("window.visualizerLayoutSteps > 5", timeout=3000)
+        initial_nodes = {
+            node["id"]: node["position"]
+            for node in page.evaluate("window.visualizerInitialPositions")
+        }
+        before_distance = math.dist(
+            initial_nodes["claim:contradiction"],
+            initial_nodes["evidence:contradiction"],
+        )
+        page.wait_for_function("window.visualizerLayoutSteps > 30", timeout=3000)
         snapshot_after = page.evaluate("window.visualizerGraphSnapshot()")
-        before_nodes = {node["id"]: node["position"] for node in snapshot_before["nodes"]}
         after_nodes = {node["id"]: node["position"] for node in snapshot_after["nodes"]}
-        before_distance = math.dist(before_nodes["claim:contradiction"], before_nodes["evidence:contradiction"])
         after_distance = math.dist(after_nodes["claim:contradiction"], after_nodes["evidence:contradiction"])
         assert after_distance > before_distance + 0.05, "Contradiction edge did not repel its endpoints"
 
@@ -386,6 +394,240 @@ def research_evidence_mode_browser_check():
         browser.close()
 
 
+def research_visualizer_edge_cases_browser_check():
+    page_errors = []
+    console_errors = []
+    state = {"graph": {"schema_version": 1, "graph_type": "research_evidence", "nodes": [], "edges": []}}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
+        )
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.emulate_media(reduced_motion="no-preference")
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+        )
+        page.route(
+            "**/research_lattice.json",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps(state["graph"]),
+            ),
+        )
+        page.goto(BASE_URL, wait_until="domcontentloaded", timeout=45000)
+        page.wait_for_function("window.visualizerReady === true", timeout=30000)
+
+        # Empty exports are valid and render a clear empty state.
+        page.get_by_role("button", name="Research evidence").click()
+        page.wait_for_function("window.visualizerMode === 'research'")
+        expect(page.locator("#node-count")).to_have_text("0")
+        expect(page.locator("#edge-count")).to_have_text("0")
+        expect(page.locator("#empty")).to_be_visible()
+
+        # Disconnected records remain selectable, and untrusted labels stay text.
+        state["graph"] = {
+            "schema_version": 1,
+            "graph_type": "research_evidence",
+            "nodes": [
+                {"id": "claim:unsafe", "type": "claim", "label": "<img src=x onerror=window.__xss=1>", "position": [-4, 0, 0], "metadata": {"claim_id": "unsafe", "text": "<script>window.__xss=2</script>"}},
+                {"id": "evidence:orphan", "type": "evidence", "label": "Unlinked evidence", "position": [0, 4, 0], "metadata": {"evidence_id": "orphan", "quote_text": "An unlinked passage."}},
+                {"id": "source:unused", "type": "source", "label": "Unlinked source", "position": [4, 0, 0], "metadata": {"source_uri": "https://example.org/unlinked"}},
+            ],
+            "edges": [],
+        }
+        page.get_by_role("button", name="Exploratory").click()
+        page.wait_for_function("window.visualizerMode === 'exploratory'")
+        page.get_by_role("button", name="Research evidence").click()
+        page.wait_for_function("window.visualizerMode === 'research'")
+        expect(page.locator("#node-count")).to_have_text("3")
+        expect(page.locator("#edge-count")).to_have_text("0")
+        motion = page.locator("#motion")
+        if motion.get_attribute("aria-pressed") == "true":
+            motion.click()
+        page.get_by_role("button", name="Reset view").click()
+        snapshot = page.evaluate("window.visualizerGraphSnapshot()")
+        unsafe_position = next(node["position"] for node in snapshot["nodes"] if node["id"] == "claim:unsafe")
+        x, y = project_local_position_to_viewport(unsafe_position, 1440, 900)
+        page.mouse.click(x, y)
+        expect(page.locator("#inspector")).to_be_visible()
+        expect(page.locator("#inspect-title")).to_have_text("<img src=x onerror=window.__xss=1>")
+        assert page.locator("#inspector img").count() == 0
+        assert page.evaluate("window.__xss") is None
+        assert page.evaluate("window.visualizerRippledNodeIds.length") == 1
+
+        # A larger disconnected graph stays responsive and preserves its full counts.
+        large_nodes = [
+            {
+                "id": "node:" + str(index),
+                "type": ("claim", "evidence", "source")[index % 3],
+                "label": "Large graph node " + str(index),
+                "position": [(index % 12) - 6, ((index // 12) % 10) - 5, (index % 7) - 3],
+                "metadata": {"index": index},
+            }
+            for index in range(120)
+        ]
+        large_edges = [
+            {
+                "id": "edge:" + str(index),
+                "source": "node:" + str(index),
+                "target": "node:" + str(index + 1),
+                "type": "context",
+                "polarity": "neutral",
+                "weight": 0.35,
+                "assessment_state": "unassessed",
+                "metadata": {},
+            }
+            for index in range(119)
+        ]
+        state["graph"] = {
+            "schema_version": 1,
+            "graph_type": "research_evidence",
+            "nodes": large_nodes,
+            "edges": large_edges,
+        }
+        page.get_by_role("button", name="Exploratory").click()
+        page.wait_for_function("window.visualizerMode === 'exploratory'")
+        page.get_by_role("button", name="Research evidence").click()
+        page.wait_for_function("window.visualizerMode === 'research'")
+        expect(page.locator("#node-count")).to_have_text("120")
+        expect(page.locator("#edge-count")).to_have_text("119")
+        if motion.get_attribute("title") != "Disabled by your reduced-motion preference" and motion.get_attribute("aria-pressed") == "false":
+            motion.click()
+        page.wait_for_function("window.visualizerLayoutSteps > 0", timeout=3000)
+
+        # Invalid coordinates are rejected without destroying the active exploratory graph.
+        state["graph"] = {
+            "schema_version": 1,
+            "graph_type": "research_evidence",
+            "nodes": [{"id": "claim:bad", "type": "claim", "label": "Bad coordinate", "position": ["Infinity", 0, 0], "metadata": {}}],
+            "edges": [],
+        }
+        page.get_by_role("button", name="Exploratory").click()
+        page.wait_for_function("window.visualizerMode === 'exploratory'")
+        page.get_by_role("button", name="Research evidence").click()
+        expect(page.locator("#provenance")).to_contain_text("Research export unavailable")
+        expect(page.locator("#mode-title")).to_have_text("/ Explorer")
+        expect(page.locator("#node-count")).to_have_text("14")
+
+        state["graph"] = {
+            "schema_version": 999,
+            "graph_type": "research_evidence",
+            "nodes": [],
+            "edges": [],
+        }
+        page.get_by_role("button", name="Research evidence").click()
+        expect(page.locator("#provenance")).to_contain_text("Research export unavailable")
+        expect(page.locator("#mode-title")).to_have_text("/ Explorer")
+        expect(page.locator("#node-count")).to_have_text("14")
+        assert not page_errors, "Page errors: " + "; ".join(page_errors)
+        assert not console_errors, "Console errors: " + "; ".join(console_errors)
+        browser.close()
+
+
+def cli_export_visualizer_smoke_check():
+    import tempfile
+    from pathlib import Path
+
+    from cre import (
+        ClaimEvidenceLink,
+        ClaimRecord,
+        EvidenceRecord,
+        ExtractionRun,
+        SQLiteSourceStore,
+        generate_citations_for_claim,
+        ingest_bytes,
+    )
+    from cre.research_cli import main as cli_main
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        database = root / "research.sqlite3"
+        output = root / "research_lattice.json"
+        document = ingest_bytes(
+            b"The study found that the intervention improved recovery.",
+            "https://example.org/cli-export-study",
+            filename="cli-export-study.txt",
+        )
+        store = SQLiteSourceStore(str(database))
+        store.save(document)
+        span = document.spans[0]
+        run = ExtractionRun.create("claim_evidence_extraction", "visualizer-fixture")
+        store.save_extraction_run(run)
+        claim = ClaimRecord.from_text(
+            "The intervention improved recovery.",
+            span.span_id,
+            run.run_id,
+            claim_type="empirical",
+        )
+        evidence = EvidenceRecord.from_span(
+            span,
+            run.run_id,
+            quote_text="The study found that the intervention improved recovery.",
+        )
+        store.save_claim(claim)
+        store.save_evidence(evidence)
+        store.link_claim_evidence(ClaimEvidenceLink.create(
+            claim.claim_id,
+            evidence.evidence_id,
+            run.run_id,
+            stance="supports",
+            confidence=0.88,
+            rationale="The passage explicitly reports improved recovery.",
+        ))
+        generate_citations_for_claim(store, claim.claim_id)
+        assert cli_main([
+            "--db", str(database),
+            "export-lattice",
+            "--output", str(output),
+        ]) == 0
+        exported = json.loads(output.read_text(encoding="utf-8"))
+        assert exported["graph_type"] == "research_evidence"
+        assert len(exported["nodes"]) == 3
+        assert len(exported["edges"]) == 2
+
+        page_errors = []
+        console_errors = []
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
+            )
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.emulate_media(reduced_motion="no-preference")
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            page.on(
+                "console",
+                lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+            )
+            page.route(
+                "**/research_lattice.json",
+                lambda route: route.fulfill(
+                    status=200, content_type="application/json",
+                    body=output.read_text(encoding="utf-8"),
+                ),
+            )
+            page.goto(BASE_URL, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_function("window.visualizerReady === true", timeout=30000)
+            page.get_by_role("button", name="Research evidence").click()
+            page.wait_for_function("window.visualizerMode === 'research'")
+            expect(page.locator("#node-count")).to_have_text("3")
+            expect(page.locator("#edge-count")).to_have_text("2")
+            snapshot = page.evaluate("window.visualizerGraphSnapshot()")
+            relation = next(edge for edge in snapshot["edges"] if edge["type"] == "supports")
+            provenance = next(edge for edge in snapshot["edges"] if edge["type"] == "provenance")
+            assert relation["polarity"] == "neutral"
+            assert relation["assessment_state"] == "unassessed"
+            assert provenance["color"] == "#06b6d4"
+            assert not page_errors, "Page errors: " + "; ".join(page_errors)
+            assert not console_errors, "Console errors: " + "; ".join(console_errors)
+            browser.close()
+
+
 if __name__ == "__main__":
     main()
     research_evidence_mode_browser_check()
+    research_visualizer_edge_cases_browser_check()
+    cli_export_visualizer_smoke_check()
