@@ -269,7 +269,7 @@ class OllamaClaimEvidenceExtractor:
                 },
             )
             store.save_extraction_run(run)
-            run_id = run_id
+            run_id = run.run_id
 
         client = self._client()
 
