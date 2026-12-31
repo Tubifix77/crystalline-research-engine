@@ -344,11 +344,17 @@ def research_evidence_mode_browser_check():
         assert contradiction["polarity"] == "repel"
         assert contradiction["assessment_state"] == "source_checked_model_assessed_contradiction"
 
-        page.wait_for_function("window.visualizerLayoutSteps > 5", timeout=3000)
+        initial_nodes = {
+            node["id"]: node["position"]
+            for node in page.evaluate("window.visualizerInitialPositions")
+        }
+        before_distance = math.dist(
+            initial_nodes["claim:contradiction"],
+            initial_nodes["evidence:contradiction"],
+        )
+        page.wait_for_function("window.visualizerLayoutSteps > 30", timeout=3000)
         snapshot_after = page.evaluate("window.visualizerGraphSnapshot()")
-        before_nodes = {node["id"]: node["position"] for node in snapshot_before["nodes"]}
         after_nodes = {node["id"]: node["position"] for node in snapshot_after["nodes"]}
-        before_distance = math.dist(before_nodes["claim:contradiction"], before_nodes["evidence:contradiction"])
         after_distance = math.dist(after_nodes["claim:contradiction"], after_nodes["evidence:contradiction"])
         assert after_distance > before_distance + 0.05, "Contradiction edge did not repel its endpoints"
 
