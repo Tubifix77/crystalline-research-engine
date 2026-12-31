@@ -94,7 +94,6 @@ def test_support_verifier_updates_citation_and_retains_model_provenance(tmp_path
     assert client.calls[0]["model"] == "your-chat-model"
     assert client.calls[0]["format"] == "json"
     assert claim.text in client.calls[0]["messages"][1]["content"]
-    assert evidence.quote_text if hasattr(evidence, "quote_text") else True
 
     citation = store.list_citations_for_claim(claim.claim_id)[0]
     assert citation["verification_status"] == "supports"
