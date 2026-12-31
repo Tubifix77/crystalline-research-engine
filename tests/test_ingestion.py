@@ -9,6 +9,10 @@ import cre.ingestion as ingestion
 
 from cre.ingestion import IngestionError, ingest_bytes, ingest_file, ingest_many
 from cre.source_store import SQLiteSourceStore
+from cre.research_records import (
+    ClaimEvidenceLink, ClaimMethodLink, ClaimRecord, EvidenceRecord,
+    ExtractionRun, ResearchMethod,
+)
 
 
 def test_text_ingestion_creates_stable_passages_with_exact_offsets():
@@ -233,7 +237,7 @@ def test_url_ingestion_rejects_unknown_content_type(monkeypatch):
         ingest_url("https://example.org/download")
 
 
-def test_source_store_migrates_schema_v1_to_v2(tmp_path):
+def test_source_store_migrates_schema_v1_to_v3(tmp_path):
     database = tmp_path / "legacy.sqlite3"
     with sqlite3.connect(str(database)) as db:
         db.execute("CREATE TABLE schema_info (version INTEGER NOT NULL)")
@@ -258,8 +262,14 @@ def test_source_store_migrates_schema_v1_to_v2(tmp_path):
     with sqlite3.connect(str(database)) as db:
         version = db.execute("SELECT version FROM schema_info").fetchone()[0]
         columns = {row[1] for row in db.execute("PRAGMA table_info(source_locations)")}
-    assert version == 2
+    assert version == 3
     assert "metadata_json" in columns
+    with sqlite3.connect(str(database)) as db:
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+    assert {"extraction_runs", "claims", "evidence_records", "claim_evidence",
+            "research_methods", "claim_methods"}.issubset(tables)
 
 
 def test_url_ingestion_rejects_non_finite_timeout():
