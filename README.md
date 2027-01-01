@@ -150,11 +150,11 @@ cre-research --db research.sqlite3 acquisition-open CANDIDATE_ID
 cre-research --db research.sqlite3 acquisition-import CANDIDATE_ID papers/paper.pdf
 ~~~
 
-The import command displays the candidate and selected file, then requires the exact confirmation \`IMPORT\`. It uses the existing local-file ingestion path and records the resulting content hash and document ID. The candidate-to-file association is explicitly marked **user-asserted and not independently verified**.
+The import command displays the candidate and selected file, then requires the exact confirmation **IMPORT**. It uses the existing local-file ingestion path and records the resulting content hash and document ID. The candidate-to-file association is explicitly marked **user-asserted and not independently verified**.
 
-Access checks are conservative heuristics. They can identify common CAPTCHA/access-denied markers, but cannot prove that a retrieved page is the intended paper. A challenge page is never saved as a research document by the access check. If the check reports \`needs_browser\`, \`metadata_only\`, or an uncertain retrieval failure, open the candidate manually and complete any legitimate access step yourself.
+Access checks are conservative heuristics. They can identify common CAPTCHA/access-denied markers, but cannot prove that a retrieved page is the intended paper. A challenge page is never saved as a research document by the access check. If the check reports **needs_browser**, **metadata_only**, or an uncertain retrieval failure, open the candidate manually and complete any legitimate access step yourself.
 
-CRE does not solve, bypass, outsource, or automate CAPTCHA challenges; does not scrape browser cookies or authenticated sessions; and does not circumvent paywalls or licensing restrictions. Use only copies you are permitted to obtain and process. After import, continue with the normal \`extract\`, \`verify\`, \`index\`, and \`ask\` workflow. The normal ingestion URL security checks remain in force.
+CRE does not solve, bypass, outsource, or automate CAPTCHA challenges; does not scrape browser cookies or authenticated sessions; and does not circumvent paywalls or licensing restrictions. Use only copies you are permitted to obtain and process. After import, continue with the normal **extract**, **verify**, **index**, and **ask** workflow. The normal ingestion URL security checks remain in force.
 
 ## Source ingestion API
 
