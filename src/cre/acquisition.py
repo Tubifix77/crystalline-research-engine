@@ -20,7 +20,8 @@ DEFAULT_TIMEOUT = 15.0
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 CHALLENGE_MARKERS = (
     "recaptcha", "captcha", "checking your browser", "verify you are human",
-    "access denied", "unusual traffic", "automated requests",
+    "access denied", "unusual traffic", "automated requests", "cloudflare",
+    "browser verification", "checking if the site connection is secure",
 )
 
 
@@ -118,6 +119,22 @@ class ResearchAcquisition:
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_acquisition_doi
                 ON acquisition_candidates(doi) WHERE doi IS NOT NULL AND doi <> ''
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS acquisition_schema_info (
+                    version INTEGER NOT NULL
+                )
+            """)
+            version_row = db.execute(
+                "SELECT version FROM acquisition_schema_info LIMIT 1"
+            ).fetchone()
+            if version_row is None:
+                db.execute(
+                    "INSERT INTO acquisition_schema_info(version) VALUES (1)"
+                )
+            elif version_row["version"] != 1:
+                raise RuntimeError(
+                    "unsupported acquisition schema version %s" % version_row["version"]
+                )
             db.execute("""
                 CREATE TABLE IF NOT EXISTS acquisition_events (
                     event_id TEXT PRIMARY KEY,
@@ -228,6 +245,8 @@ class ResearchAcquisition:
         candidate = self.get(candidate_id)
         if candidate is None:
             raise ValueError("unknown acquisition candidate: " + candidate_id)
+        if candidate["status"] == "imported":
+            raise ValueError("candidate is already imported")
         url = candidate.get("fulltext_url") or candidate.get("landing_url")
         if not url:
             raise ValueError("candidate has no landing-page or full-text URL")
@@ -243,7 +262,7 @@ class ResearchAcquisition:
             if challenge:
                 status, outcome = "needs_browser", "challenge_or_access_denied"
             elif document.media_type == "application/pdf" or len(document.extracted_text.strip()) >= 1000:
-                status, outcome = "access_ready", "full_text_candidate"
+                status, outcome = "access_ready", "retrievable_document_candidate"
             else:
                 status, outcome = "metadata_only", "landing_page_or_insufficient_text"
             error = None
@@ -278,6 +297,8 @@ class ResearchAcquisition:
         candidate = self.get(candidate_id)
         if candidate is None:
             raise ValueError("unknown acquisition candidate: " + candidate_id)
+        if candidate["status"] == "imported":
+            raise ValueError("candidate is already imported")
         file_path = Path(path).expanduser().resolve()
         if not file_path.is_file():
             raise ValueError("selected file does not exist: " + str(file_path))
