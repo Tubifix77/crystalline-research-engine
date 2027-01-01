@@ -201,7 +201,7 @@ def main(argv=None) -> int:
                 "candidate_doi": candidate.get("doi"),
                 "selected_file": args.file,
                 "notice": "The file-to-paper association will be recorded as user-asserted, not independently verified.",
-            }, ensure_ascii=False, indent=2))
+            }, ensure_ascii=False, indent=2), file=sys.stderr)
             confirmation = input("Type IMPORT to approve this local file: ")
             if confirmation != "IMPORT":
                 result = {"status": "cancelled", "candidate_id": args.candidate_id}
