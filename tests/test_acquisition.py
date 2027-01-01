@@ -60,6 +60,9 @@ def test_discovery_uses_bounded_openalex_request(monkeypatch):
         def __exit__(self, *args):
             self.close()
 
+        def geturl(self):
+            return "https://api.openalex.org/works"
+
     def fake_urlopen(request, timeout):
         seen["url"] = request.full_url
         seen["timeout"] = timeout
@@ -158,6 +161,6 @@ def test_invalid_or_empty_local_import_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="does not exist"):
         store.import_local_file(candidate_id, tmp_path / "missing.pdf")
     empty = tmp_path / "empty.txt"
-    empty.write_text("", encoding="utf-8")
+    empty.write_text("<html><body></body></html>", encoding="utf-8")
     with pytest.raises(ValueError, match="no extractable text"):
         store.import_local_file(candidate_id, empty)
