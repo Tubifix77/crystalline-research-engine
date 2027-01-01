@@ -29,6 +29,23 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _safe_provider_url(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(value.strip())
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return None
+        return value.strip()
+    except ValueError:
+        return None
+
+
 def _abstract_from_index(index):
     if not isinstance(index, dict):
         return ""
@@ -83,8 +100,8 @@ def _candidate_from_openalex(item):
         "authors": authors,
         "venue": source.get("display_name") if isinstance(source, dict) else None,
         "abstract": abstract,
-        "landing_url": landing if isinstance(landing, str) else None,
-        "fulltext_url": pdf_url if isinstance(pdf_url, str) else None,
+        "landing_url": _safe_provider_url(landing),
+        "fulltext_url": _safe_provider_url(pdf_url),
         "metadata": {
             "openalex_id": provider_id,
             "openalex_ids": item.get("ids") or {},
