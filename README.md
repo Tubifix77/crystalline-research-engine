@@ -8,6 +8,7 @@ Crystalline Research Engine (CRE) is an experimental, local-first research assis
 
 ### Research workflow
 - **Document ingestion:** local PDF, HTML, Markdown, and plain-text files, plus supported public HTTP/HTTPS URLs.
+- **Human-assisted research acquisition:** OpenAlex discovery, persistent candidate queue, bounded access checks, normal-browser hand-off for interactive access, and explicitly approved local-file import with provenance.
 - **Source preservation:** original bytes, content SHA-256, source locations, versioned extraction outputs, stable passage IDs, and exact extracted-text offsets.
 - **Bibliographic extraction:** conservative title, author, DOI, venue, date, abstract, keyword, and reference-entry extraction from document metadata and text. Text-derived fields are heuristic and not independently verified.
 - **Optional OCR:** scanned PDF pages can be OCR-processed when explicitly enabled and the optional dependencies plus system Tesseract are installed.
@@ -127,6 +128,33 @@ The ingest and workflow commands accept:
 The Python API exposes the same controls through ResearchAssistant.ingest_sources() and ResearchAssistant.run_workflow(). Local file ingestion also enforces byte and page limits.
 
 URL ingestion supports public HTTP/HTTPS destinations on standard ports. Redirect targets are revalidated, DNS answers are checked and pinned to the socket connection, the original hostname is retained for TLS verification, environment proxies are disabled, and response size/time are bounded. These controls are defense in depth, not a substitute for host/container outbound-network restrictions. Do not expose this prototype as an unrestricted URL-fetching service.
+
+## Semi-automatic research acquisition
+
+CRE can discover scholarly works and keep an acquisition queue in the same local SQLite workspace. The initial discovery provider is OpenAlex; returned metadata is discovery metadata, not an independent verification of the paper or its contents.
+
+~~~bash
+# Search scholarly metadata and save candidates
+cre-research --db research.sqlite3 discover "active and programmable metamaterials" --limit 15
+
+# Review saved candidates and copy a candidate_id
+cre-research --db research.sqlite3 acquisition-list
+
+# Check whether the advertised full-text or landing-page URL is retrievable
+cre-research --db research.sqlite3 acquisition-check CANDIDATE_ID
+
+# Open the candidate in your normal browser when manual access is needed
+cre-research --db research.sqlite3 acquisition-open CANDIDATE_ID
+
+# After you have independently saved a permitted PDF/HTML/text copy:
+cre-research --db research.sqlite3 acquisition-import CANDIDATE_ID papers/paper.pdf
+~~~
+
+The import command displays the candidate and selected file, then requires the exact confirmation \`IMPORT\`. It uses the existing local-file ingestion path and records the resulting content hash and document ID. The candidate-to-file association is explicitly marked **user-asserted and not independently verified**.
+
+Access checks are conservative heuristics. They can identify common CAPTCHA/access-denied markers, but cannot prove that a retrieved page is the intended paper. A challenge page is never saved as a research document by the access check. If the check reports \`needs_browser\`, \`metadata_only\`, or an uncertain retrieval failure, open the candidate manually and complete any legitimate access step yourself.
+
+CRE does not solve, bypass, outsource, or automate CAPTCHA challenges; does not scrape browser cookies or authenticated sessions; and does not circumvent paywalls or licensing restrictions. Use only copies you are permitted to obtain and process. After import, continue with the normal \`extract\`, \`verify\`, \`index\`, and \`ask\` workflow. The normal ingestion URL security checks remain in force.
 
 ## Source ingestion API
 
@@ -283,6 +311,7 @@ The constructor accepts optional injected embedder and model clients for testing
 
 ## Module architecture
 
+- acquisition.py — scholarly discovery, acquisition queue, access checks, browser hand-off, and approved local-file imports
 - ingestion.py — source normalization, URL fetching, and stable passage extraction
 - bibliography.py — bibliographic field and reference-entry extraction
 - source_store.py — SQLite persistence, migrations, backup, and integrity checks
