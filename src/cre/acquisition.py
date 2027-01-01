@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from contextlib import closing
 import sqlite3
 import urllib.parse
 import urllib.request
@@ -86,7 +87,7 @@ class ResearchAcquisition:
     def __init__(self, database_path):
         self.database_path = str(Path(database_path).expanduser())
         Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS acquisition_candidates (
                     candidate_id TEXT PRIMARY KEY,
@@ -238,7 +239,7 @@ class ResearchAcquisition:
                 timeout=timeout,
                 max_bytes=max_bytes,
             )
-            text = document.extracted_text.casefold()
+            text = (document.title + "\n" + document.extracted_text).casefold()
             challenge = any(marker in text for marker in CHALLENGE_MARKERS)
             if challenge:
                 status, outcome = "needs_browser", "challenge_or_access_denied"
@@ -265,8 +266,9 @@ class ResearchAcquisition:
         if candidate is None:
             raise ValueError("unknown acquisition candidate: " + candidate_id)
         url = candidate.get("fulltext_url") or candidate.get("landing_url")
-        if not url or urllib.parse.urlsplit(url).scheme not in {"http", "https"}:
-            raise ValueError("candidate does not have a valid HTTP(S) URL")
+        parsed = urllib.parse.urlsplit(url or "")
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("candidate does not have a valid public HTTP(S) URL")
         opened = webbrowser.open(url, new=2)
         with self._connect() as db:
             self._event(db, candidate_id, "browser_handoff", {"url": url, "browser_opened": bool(opened)})
