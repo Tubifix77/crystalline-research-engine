@@ -173,9 +173,8 @@ def test_invalid_or_empty_local_import_is_rejected(tmp_path):
         store.import_local_file(candidate_id, tmp_path / "missing.pdf")
     empty = tmp_path / "empty.txt"
     empty.write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match="no extractable text"):
+    with pytest.raises(ValueError, match="source must contain non-empty bytes"):
         store.import_local_file(candidate_id, empty)
-
 
 
 def test_openalex_rejects_non_http_source_urls():
