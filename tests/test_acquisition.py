@@ -47,10 +47,19 @@ def test_openalex_abstract_and_candidate_parsing():
 
 
 def test_discovery_uses_bounded_openalex_request(monkeypatch):
-    payload = {"results": [_candidate(
-        provider_id="https://openalex.org/W1",
-        abstract_inverted_index={"Test": [0], "paper": [1]},
-    )]}
+    payload = {"results": [{
+        "id": "https://openalex.org/W1",
+        "title": "A test paper",
+        "doi": "https://doi.org/10.1234/test",
+        "publication_year": 2025,
+        "authorships": [{"author": {"display_name": "A. Author"}}],
+        "primary_location": {
+            "landing_page_url": "https://example.org/paper",
+            "pdf_url": "https://example.org/paper.pdf",
+            "source": {"display_name": "Example Journal"},
+        },
+        "abstract_inverted_index": {"Test": [0], "paper": [1]},
+    }]}
     seen = {}
 
     class Response(io.BytesIO):
@@ -71,6 +80,8 @@ def test_discovery_uses_bounded_openalex_request(monkeypatch):
     monkeypatch.setattr(acquisition.urllib.request, "urlopen", fake_urlopen)
     results = acquisition.discover_openalex("active metamaterials", limit=3, timeout=7)
     assert len(results) == 1
+    assert results[0]["title"] == "A test paper"
+    assert results[0]["abstract"] == "Test paper"
     assert "active+metamaterials" in seen["url"]
     assert seen["timeout"] == 7
 
@@ -161,7 +172,7 @@ def test_invalid_or_empty_local_import_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="does not exist"):
         store.import_local_file(candidate_id, tmp_path / "missing.pdf")
     empty = tmp_path / "empty.txt"
-    empty.write_text("<html><body></body></html>", encoding="utf-8")
+    empty.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="no extractable text"):
         store.import_local_file(candidate_id, empty)
 
