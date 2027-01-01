@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from contextlib import closing
 import sqlite3
 import urllib.parse
@@ -12,7 +11,7 @@ import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .ingestion import ingest_file, ingest_url
+from .ingestion import _validate_remote_url, ingest_file, ingest_url
 from .source_store import SQLiteSourceStore
 
 
@@ -269,6 +268,7 @@ class ResearchAcquisition:
         parsed = urllib.parse.urlsplit(url or "")
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError("candidate does not have a valid public HTTP(S) URL")
+        _validate_remote_url(url)
         opened = webbrowser.open(url, new=2)
         with self._connect() as db:
             self._event(db, candidate_id, "browser_handoff", {"url": url, "browser_opened": bool(opened)})
