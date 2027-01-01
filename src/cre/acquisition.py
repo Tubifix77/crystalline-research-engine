@@ -52,22 +52,34 @@ def _candidate_from_openalex(item):
     doi = item.get("doi")
     authorships = item.get("authorships") or []
     authors = []
-    for authorship in authorships:
-        author = (authorship or {}).get("author") or {}
-        name = author.get("display_name")
-        if isinstance(name, str) and name.strip():
-            authors.append(name.strip())
+    if isinstance(authorships, list):
+        for authorship in authorships:
+            if not isinstance(authorship, dict):
+                continue
+            author = authorship.get("author") or {}
+            if not isinstance(author, dict):
+                continue
+            name = author.get("display_name")
+            if isinstance(name, str) and name.strip():
+                authors.append(name.strip())
     location = item.get("primary_location") or {}
+    if not isinstance(location, dict):
+        location = {}
     landing = location.get("landing_page_url")
     pdf_url = location.get("pdf_url")
     source = location.get("source") or {}
+    if not isinstance(source, dict):
+        source = {}
+    year = item.get("publication_year")
+    if type(year) is not int:
+        year = None
     abstract = _abstract_from_index(item.get("abstract_inverted_index"))
     return {
         "provider": "openalex",
         "provider_id": provider_id,
         "title": title.strip(),
         "doi": doi if isinstance(doi, str) else None,
-        "publication_year": item.get("publication_year"),
+        "publication_year": year,
         "authors": authors,
         "venue": source.get("display_name") if isinstance(source, dict) else None,
         "abstract": abstract,
@@ -355,11 +367,16 @@ def discover_openalex(query, *, limit=10, timeout=DEFAULT_TIMEOUT):
         headers={"Accept": "application/json", "User-Agent": "CrystallineResearchEngine/0.1 (local research tool)"},
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
+        final_url = urllib.parse.urlsplit(response.geturl())
+        if final_url.scheme != "https" or final_url.hostname != "api.openalex.org":
+            raise ValueError("bibliographic provider redirected to an unexpected host")
         raw = response.read(MAX_RESPONSE_BYTES + 1)
     if len(raw) > MAX_RESPONSE_BYTES:
         raise ValueError("bibliographic search response exceeded size limit")
     payload = json.loads(raw.decode("utf-8"))
     results = payload.get("results", []) if isinstance(payload, dict) else []
+    if not isinstance(results, list):
+        raise ValueError("bibliographic provider returned an invalid results field")
     candidates = []
     for item in results[:limit]:
         candidate = _candidate_from_openalex(item)
