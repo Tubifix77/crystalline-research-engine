@@ -164,3 +164,27 @@ def test_invalid_or_empty_local_import_is_rejected(tmp_path):
     empty.write_text("<html><body></body></html>", encoding="utf-8")
     with pytest.raises(ValueError, match="no extractable text"):
         store.import_local_file(candidate_id, empty)
+
+
+
+def test_openalex_rejects_non_http_source_urls():
+    parsed = acquisition._candidate_from_openalex({
+        "id": "https://openalex.org/W2",
+        "title": "Unsafe link test",
+        "primary_location": {
+            "landing_page_url": "javascript:alert(1)",
+            "pdf_url": "file:///etc/passwd",
+        },
+    })
+    assert parsed["landing_url"] is None
+    assert parsed["fulltext_url"] is None
+
+
+def test_imported_candidate_cannot_be_reimported(tmp_path):
+    store = acquisition.ResearchAcquisition(tmp_path / "research.sqlite3")
+    candidate_id = store.save_candidates([_candidate()])[0]
+    paper = tmp_path / "paper.txt"
+    paper.write_text("A paper with enough text.\n" * 10, encoding="utf-8")
+    store.import_local_file(candidate_id, paper)
+    with pytest.raises(ValueError, match="already imported"):
+        store.import_local_file(candidate_id, paper)
