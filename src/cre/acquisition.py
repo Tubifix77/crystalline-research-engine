@@ -158,7 +158,7 @@ class ResearchAcquisition:
 
     def save_candidates(self, candidates):
         saved = []
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             for candidate in candidates:
                 candidate_id = self._id(candidate["provider"], candidate["provider_id"])
                 existing = db.execute(
@@ -208,7 +208,7 @@ class ResearchAcquisition:
         return saved
 
     def get(self, candidate_id):
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             row = db.execute(
                 "SELECT * FROM acquisition_candidates WHERE candidate_id=?",
                 (candidate_id,),
@@ -218,7 +218,7 @@ class ResearchAcquisition:
     def list(self, limit=50):
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             rows = db.execute(
                 "SELECT * FROM acquisition_candidates ORDER BY discovered_at DESC LIMIT ?",
                 (limit,),
@@ -269,7 +269,7 @@ class ResearchAcquisition:
         except Exception as exc:
             status, outcome = "failed", "retrieval_error"
             error = "%s: %s" % (type(exc).__name__, exc)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.execute("""
                 UPDATE acquisition_candidates SET status=?, access_result=?,
                     access_checked_at=?, error=?, updated_at=? WHERE candidate_id=?
@@ -289,7 +289,7 @@ class ResearchAcquisition:
             raise ValueError("candidate does not have a valid public HTTP(S) URL")
         _validate_remote_url(url)
         opened = webbrowser.open(url, new=2)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             self._event(db, candidate_id, "browser_handoff", {"url": url, "browser_opened": bool(opened)})
         return {"candidate_id": candidate_id, "url": url, "browser_opened": bool(opened)}
 
@@ -319,7 +319,7 @@ class ResearchAcquisition:
             raise ValueError("selected file produced no extractable text")
         source_store = SQLiteSourceStore(self.database_path)
         source_store.save(document)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.execute("""
                 UPDATE acquisition_candidates SET status='imported', document_id=?,
                     error=NULL, updated_at=? WHERE candidate_id=?
