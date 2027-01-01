@@ -116,6 +116,7 @@ def test_browser_handoff_uses_default_browser(monkeypatch, tmp_path):
     store = acquisition.ResearchAcquisition(tmp_path / "research.sqlite3")
     candidate_id = store.save_candidates([_candidate()])[0]
     seen = {}
+    monkeypatch.setattr(acquisition, "_validate_remote_url", lambda url: None)
     monkeypatch.setattr(acquisition.webbrowser, "open", lambda url, new: seen.update(url=url, new=new) or True)
     result = store.open_in_browser(candidate_id)
     assert result["browser_opened"] is True
