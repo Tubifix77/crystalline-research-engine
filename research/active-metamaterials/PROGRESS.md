@@ -14,10 +14,10 @@ This is an exploratory literature-mapping exercise. A connection is not novel me
 
 | Source | Role | Current status |
 |---|---|---|
-| [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested from Frontiers HTML with extractor v4 |
+| [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested from Frontiers HTML with extractor v4; re-ingestion with extractor v6 is pending passage-boundary validation |
 | [Tunable, reconfigurable, and programmable acoustic metasurfaces: A review](https://doi.org/10.3389/fmats.2023.1132585) | Adjacent wave-control field; active and reconfigurable acoustic mechanisms | Ingested from Frontiers HTML with extractor v4 |
 
-The earlier v3 extractions are superseded by v4. Do not run claim extraction against v3 passages.
+The earlier v3 extractions are superseded by v4. A targeted HTML passage-boundary improvement is now extractor v6: layout-only div/section/article wrappers no longer create passage boundaries. Re-ingest the two Frontiers sources with extractor v6 into a separate test database first, inspect passage-length distributions and samples, then use only accepted v6 extractions. Do not run claim extraction against v3/v4 passages until v6 is evaluated.
 
 ### Source acquired separately, not yet in the main experiment workspace
 
@@ -90,7 +90,7 @@ The report is written to `research_corpus_audit.json` beside the database. Revie
 - `offset_errors` must be empty.
 - No CAPTCHA/challenge page may be used for claim extraction.
 - Review passage-length distribution and the representative samples for each HTML source. Short passages are a diagnostic, not automatically an ingestion failure.
-- Confirm that the latest extraction is v4 for the two Frontiers reviews and v5 for the imported Wiley PDF in the test workspace.
+- Confirm that the latest extraction is v6 for the two Frontiers reviews in the main experiment workspace. The separately acquired Wiley PDF in acquisition_test.sqlite3 was checked with v5; its practical extraction baseline was accepted.
 
 Do not run extraction across the entire corpus in one long workflow. First accept each source's extraction, then extract in small batches with bounded request timeouts and retain each run ID for safe resumption.
 
@@ -103,3 +103,10 @@ Do not run extraction across the entire corpus in one long workflow. First accep
 - **Actuation ↔ energy autonomy:** which mechanisms require continuous power, which latch or retain states, and which can harvest environmental energy?
 
 For every apparent connection, CRE's synthesis must distinguish demonstrated results, numerical/theoretical proposals, analogies, and speculation. The output should identify counter-evidence, untested assumptions, prior art, and a concrete experiment.
+
+
+## HTML passage-boundary improvement (in progress)
+
+The first audit showed that publisher HTML had excessive short spans (median 14 characters). The extractor was creating paragraph boundaries for layout containers (div, section, and article) as well as actual text blocks. Extractor v6 removes those layout-only boundaries while retaining paragraph, heading, list-item, table-row and blockquote boundaries. Regression coverage verifies that nested publisher layout wrappers do not split paragraphs.
+
+This is a focused extraction change, not a full HTML layout reconstruction. The existing v3/v4 extraction records remain immutable. Re-ingest both Frontiers sources into a separate validation database, run the repository checks, and compare passage counts/lengths and samples before deciding whether v6 is acceptable. Do not overwrite or delete historical records.
