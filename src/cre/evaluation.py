@@ -344,8 +344,12 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
             required = ("evidence_id", "source_uri", "document_id", "passage_id", "exact_quote", "proposition")
             if not all(isinstance(item.get(key), str) and item[key] for key in required):
                 raise EvaluationDatasetError("case %s has incomplete gold evidence provenance" % case_id)
-            if item["document_id"] not in document_ids:
-                raise EvaluationDatasetError("case %s evidence references an unknown document" % case_id)
+            if item["document_id"] not in document_ids or not any(
+                document["document_id"] == item["document_id"]
+                and document["source_uri"] == item["source_uri"]
+                for document in documents
+            ):
+                raise EvaluationDatasetError("case %s evidence references an unknown source document" % case_id)
             start, end = item.get("char_start"), item.get("char_end")
             if type(start) is not int or type(end) is not int or start < 0 or end <= start:
                 raise EvaluationDatasetError("case %s has invalid evidence offsets" % case_id)
