@@ -93,7 +93,7 @@ The gold set must contain real source documents, immutable source and extracted-
 Once a completed dataset has `"status": "frozen"`, run the human-score summary without an LLM or database:
 
 ~~~bash
-cre-research evaluate-gold --dataset evals/research_gold.json
+py -m cre.research_cli evaluate-gold --dataset evals/research_gold.json
 ~~~
 
 This command validates the frozen dataset structure and summarizes human correctness, completeness, faithfulness, uncertainty-calibration, and citation-entailment assessments overall and by task type/answerability. It does not calculate inter-annotator agreement; that must be reported separately from the preserved independent annotations. It also does not replace retrieval/evidence matching or the existing synthesis traceability checks.
