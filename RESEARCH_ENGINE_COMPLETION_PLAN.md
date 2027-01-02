@@ -55,7 +55,7 @@
   - [x] Add source-integrity, citation-support coverage, synthesis-reference, and finding-to-evidence traceability metrics.
   - [ ] Build a representative human-annotated gold set and independently assess answer correctness, completeness, and faithfulness; current support-rate metrics are only proxies.
   - [x] Define a human annotation protocol, evidence/relevance labels, answer-quality rubric, provenance requirements, double-annotation/adjudication workflow, and split/reporting rules.
-  - [x] Add a structured gold-set template, frozen-dataset validation, and a CLI summary for human answer assessments; draft/template data is explicitly rejected.
+  - [x] Add a structured gold-set template, frozen-dataset validation, read-only workspace checks for source bytes/extracted text/extraction method/version/source manifest/passage IDs/exact quote offsets, and a CLI summary for human answer and per-claim citation assessments; draft/template data is explicitly rejected.
   - [ ] Populate and freeze a representative real-source gold set, independently annotate and adjudicate it, and report held-out retrieval/citation/answer-quality results with agreement and failure analysis.
 - [ ] Harden security, reliability, error handling, reproducibility, and performance; document remaining limitations.
   - [x] Treat source passages as untrusted data in model prompts.
