@@ -1,7 +1,8 @@
 param(
     [string]$Database = (Join-Path $env:USERPROFILE "Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3"),
     [switch]$SkipTests,
-    [switch]$ValidateFrontiers
+    [switch]$ValidateFrontiers,
+    [switch]$DiagnoseFrontiers
 )
 
 $ErrorActionPreference = "Stop"
@@ -50,6 +51,21 @@ try {
             throw "Frontiers v6 integrity audit failed with exit code $LASTEXITCODE"
         }
         Write-Host "Frontiers validation report saved to: $ValidationReport" -ForegroundColor Green
+    }
+
+    if ($DiagnoseFrontiers) {
+        $ValidationDB = Join-Path (Split-Path -Parent $Database) "frontiers_v6_validation.sqlite3"
+        $ValidationReport = Join-Path (Split-Path -Parent $Database) "frontiers_html_diagnostics.json"
+        if (-not (Test-Path $ValidationDB)) {
+            throw "Frontiers validation database not found: $ValidationDB. Run -ValidateFrontiers first."
+        }
+        Write-Host ""
+        Write-Host "=== Diagnose existing Frontiers HTML extractions (read-only) ===" -ForegroundColor Cyan
+        & py -m cre.corpus_audit --db $ValidationDB --json-output $ValidationReport
+        if ($LASTEXITCODE -ne 0) {
+            throw "Frontiers diagnostic audit reported an integrity problem (exit code $LASTEXITCODE)"
+        }
+        Write-Host "Frontiers HTML diagnostics saved to: $ValidationReport" -ForegroundColor Green
     }
 
     Write-Host ""
