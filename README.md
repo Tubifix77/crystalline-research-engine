@@ -364,7 +364,7 @@ For the Active-Metamaterials experiment on Windows, fetch the research branch an
 .\scripts\run_research_checks.ps1
 ~~~
 
-The script runs the complete pytest suite, then performs a **read-only** audit of the experiment database at `%USERPROFILE%\Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3`. It checks SQLite integrity, foreign keys, original-source SHA-256 values, exact passage offsets, extraction status, passage-length distributions, likely HTML boilerplate, and representative passage samples. It writes `research_corpus_audit.json` beside the database.
+The script runs the complete pytest suite, then performs a **read-only** audit of the experiment database at `%USERPROFILE%\Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3`. It checks SQLite integrity, foreign keys, original-source SHA-256 values, exact passage offsets, extraction status, passage-length distributions, likely HTML boilerplate, and representative passage samples. It writes `research_corpus_audit.json` beside the database. Add `-ValidateFrontiers` to also re-ingest the two review articles into a separate `frontiers_v6_validation.sqlite3` database using the current HTML extractor, then write `frontiers_v6_validation.json` for passage-quality review. This leaves the existing experiment database untouched.
 
 To audit a different workspace:
 
