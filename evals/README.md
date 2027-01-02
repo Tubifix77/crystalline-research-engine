@@ -90,7 +90,7 @@ The synthetic smoke dataset above is not a benchmark. The next evaluation stage 
 
 The gold set must contain real source documents, immutable source and extracted-text SHA-256 hashes, exact evidence quotations and offsets, required answer facets, answerability labels, recorded system runs, human annotations, and a non-overlapping development/test split. Do not copy synthetic smoke examples into the gold set and call them human-reviewed.
 
-Once a completed dataset has `"status": "frozen"`, run the human-score summary without an LLM or database:
+Once a completed dataset has `"status": "frozen"`, run the human-score summary with read-only verification against the frozen SQLite workspace:
 
 ~~~bash
 py -m cre.research_cli evaluate-gold --dataset evals/research_gold.json --workspace PATH_TO_FROZEN_WORKSPACE.sqlite3
@@ -101,4 +101,4 @@ This command validates the frozen dataset structure and summarizes human correct
 Do not freeze a dataset until the source snapshot and test split are stable. Keep the held-out test cases out of prompt/model tuning. A one-annotator dataset is provisional and must be described as such; independent review and adjudication are required for stronger claims.
 
 
-The canonical source-manifest hash is SHA-256 over UTF-8 JSON for the unique source-document entries, sorted by `(document_id, source_uri)`, serialized with `ensure_ascii=False`, `sort_keys=True`, and separators `(",", ":")`. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, and `extraction_version`.
+The canonical source-manifest hash is SHA-256 over UTF-8 JSON for the unique source-document entries, sorted by `(document_id, source_uri)`, serialized with `ensure_ascii=False`, `sort_keys=True`, and separators `(",", ":")`. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, `extraction_version`, and `extraction_method`.
