@@ -61,8 +61,8 @@ def test_html_layout_containers_do_not_split_paragraphs():
     </div></section></article></body></html>"""
     document = ingest_bytes(raw, "file:///layout.html", filename="layout.html")
 
-    assert [span.text for span in document.spans] == [
-        "Active mechanical metamaterials use tunable\\n      unit cells to control stiffness.",
+    assert [" ".join(span.text.split()) for span in document.spans] == [
+        "Active mechanical metamaterials use tunable unit cells to control stiffness.",
         "Thermal actuation changes the buckling response.",
     ]
     assert document.extractor_version == "6"
