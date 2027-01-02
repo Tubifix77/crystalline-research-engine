@@ -256,3 +256,212 @@ def evaluate_synthesis(
             "judgment of answer truth. Gold evidence/finding metrics require human-annotated evaluation cases."
         ),
     }
+
+
+_GOLD_RELATIONSHIPS = {"supports", "contradicts", "qualifies", "mentions", "insufficient"}
+_GOLD_ANSWERABILITY = {"answerable", "partially_answerable", "unanswerable"}
+_GOLD_ENTAILMENT = {"supports", "mixed", "contradicts", "not_established", "not_assessable"}
+_GOLD_SCORE_FIELDS = (
+    "correctness", "completeness", "faithfulness", "uncertainty_calibration"
+)
+
+
+def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
+    """Load a completed human-annotated gold set; reject the blank template."""
+    with Path(path).open("r", encoding="utf-8") as handle:
+        dataset = json.load(handle)
+    if not isinstance(dataset, dict) or dataset.get("schema_version") != 1:
+        raise EvaluationDatasetError("gold dataset must be an object with schema_version 1")
+    if not isinstance(dataset.get("dataset_id"), str) or not dataset["dataset_id"].strip():
+        raise EvaluationDatasetError("gold dataset requires dataset_id")
+    if not isinstance(dataset.get("dataset_version"), str) or not dataset["dataset_version"].strip():
+        raise EvaluationDatasetError("gold dataset requires dataset_version")
+    if require_frozen and dataset.get("status") != "frozen":
+        raise EvaluationDatasetError("gold dataset must have status 'frozen'; templates and drafts are not evaluable")
+    snapshot = dataset.get("corpus_snapshot")
+    if not isinstance(snapshot, dict) or not snapshot.get("snapshot_id"):
+        raise EvaluationDatasetError("gold dataset requires a frozen corpus_snapshot")
+    if not snapshot.get("source_manifest_sha256") or not snapshot.get("extraction_version"):
+        raise EvaluationDatasetError("corpus_snapshot requires source_manifest_sha256 and extraction_version")
+    split_policy = dataset.get("split_policy")
+    if not isinstance(split_policy, dict):
+        raise EvaluationDatasetError("gold dataset requires split_policy")
+    development = split_policy.get("development_case_ids", [])
+    test = split_policy.get("test_case_ids", [])
+    if not isinstance(development, list) or not isinstance(test, list):
+        raise EvaluationDatasetError("split case IDs must be arrays")
+    if set(development).intersection(test):
+        raise EvaluationDatasetError("development and test splits must not overlap")
+    cases = dataset.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise EvaluationDatasetError("gold dataset requires at least one case")
+    case_ids = []
+    for case in cases:
+        if not isinstance(case, dict):
+            raise EvaluationDatasetError("each gold case must be an object")
+        case_id = case.get("case_id")
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise EvaluationDatasetError("each gold case requires case_id")
+        case_ids.append(case_id)
+        if not isinstance(case.get("question"), str) or not case["question"].strip():
+            raise EvaluationDatasetError("case %s requires question" % case_id)
+        if case.get("answerability") not in _GOLD_ANSWERABILITY:
+            raise EvaluationDatasetError("case %s has invalid answerability" % case_id)
+        documents = case.get("source_documents")
+        if not isinstance(documents, list) or not documents:
+            raise EvaluationDatasetError("case %s requires source_documents" % case_id)
+        document_ids = set()
+        for document in documents:
+            if not isinstance(document, dict) or not all(
+                isinstance(document.get(key), str) and document[key]
+                for key in ("source_uri", "document_id", "source_sha256", "extracted_text_sha256")
+            ):
+                raise EvaluationDatasetError("case %s has incomplete source provenance" % case_id)
+            if len(document["source_sha256"]) != 64 or len(document["extracted_text_sha256"]) != 64:
+                raise EvaluationDatasetError("case %s source hashes must be SHA-256 hex digests" % case_id)
+            document_ids.add(document["document_id"])
+        evidence = case.get("gold_evidence")
+        if not isinstance(evidence, list):
+            raise EvaluationDatasetError("case %s requires gold_evidence array" % case_id)
+        evidence_ids = set()
+        for item in evidence:
+            if not isinstance(item, dict):
+                raise EvaluationDatasetError("case %s has an invalid evidence item" % case_id)
+            required = ("evidence_id", "source_uri", "document_id", "passage_id", "exact_quote", "proposition")
+            if not all(isinstance(item.get(key), str) and item[key] for key in required):
+                raise EvaluationDatasetError("case %s has incomplete gold evidence provenance" % case_id)
+            if item["document_id"] not in document_ids:
+                raise EvaluationDatasetError("case %s evidence references an unknown document" % case_id)
+            start, end = item.get("char_start"), item.get("char_end")
+            if type(start) is not int or type(end) is not int or start < 0 or end <= start:
+                raise EvaluationDatasetError("case %s has invalid evidence offsets" % case_id)
+            if end - start != len(item["exact_quote"]):
+                raise EvaluationDatasetError("case %s quote length does not match its offsets" % case_id)
+            if type(item.get("relevance_grade")) is not int or item["relevance_grade"] not in (0, 1, 2, 3):
+                raise EvaluationDatasetError("case %s has invalid relevance_grade" % case_id)
+            if item.get("relationship") not in _GOLD_RELATIONSHIPS:
+                raise EvaluationDatasetError("case %s has invalid evidence relationship" % case_id)
+            if item["evidence_id"] in evidence_ids:
+                raise EvaluationDatasetError("case %s has duplicate evidence_id" % case_id)
+            evidence_ids.add(item["evidence_id"])
+        runs = case.get("system_runs")
+        if not isinstance(runs, list) or not runs:
+            raise EvaluationDatasetError("case %s requires at least one recorded system_run" % case_id)
+        run_ids = set()
+        for run in runs:
+            if not isinstance(run, dict) or not isinstance(run.get("run_id"), str) or not run["run_id"]:
+                raise EvaluationDatasetError("case %s has an invalid system_run" % case_id)
+            run_ids.add(run["run_id"])
+        annotations = case.get("annotations")
+        if not isinstance(annotations, list) or not annotations:
+            raise EvaluationDatasetError("case %s requires human annotations" % case_id)
+        annotators = set()
+        for annotation in annotations:
+            if not isinstance(annotation, dict) or not isinstance(annotation.get("annotator_id"), str) or not annotation["annotator_id"]:
+                raise EvaluationDatasetError("case %s has an annotation without annotator_id" % case_id)
+            if annotation["annotator_id"] in annotators:
+                raise EvaluationDatasetError("case %s has duplicate annotator_id" % case_id)
+            annotators.add(annotation["annotator_id"])
+            labels = annotation.get("evidence_labels", [])
+            if not isinstance(labels, list):
+                raise EvaluationDatasetError("case %s evidence_labels must be an array" % case_id)
+            for label in labels:
+                if label.get("evidence_id") not in evidence_ids:
+                    raise EvaluationDatasetError("case %s annotation references unknown gold evidence" % case_id)
+                if type(label.get("relevance_grade")) is not int or label["relevance_grade"] not in (0, 1, 2, 3):
+                    raise EvaluationDatasetError("case %s annotation has invalid relevance_grade" % case_id)
+                if label.get("relationship") not in _GOLD_RELATIONSHIPS:
+                    raise EvaluationDatasetError("case %s annotation has invalid relationship" % case_id)
+            assessments = annotation.get("answer_assessments", [])
+            if not isinstance(assessments, list):
+                raise EvaluationDatasetError("case %s answer_assessments must be an array" % case_id)
+            for assessment in assessments:
+                if assessment.get("run_id") not in run_ids:
+                    raise EvaluationDatasetError("case %s assessment references unknown run_id" % case_id)
+                if assessment.get("citation_entailment") not in _GOLD_ENTAILMENT:
+                    raise EvaluationDatasetError("case %s has invalid citation_entailment" % case_id)
+                for field in _GOLD_SCORE_FIELDS:
+                    value = assessment.get(field)
+                    if type(value) is not int or value not in (0, 1, 2, 3):
+                        raise EvaluationDatasetError("case %s has invalid %s score" % (case_id, field))
+        adjudication = case.get("adjudication", {})
+        if not isinstance(adjudication, dict) or adjudication.get("status") not in ("not_started", "resolved", "unresolved"):
+            raise EvaluationDatasetError("case %s has invalid adjudication status" % case_id)
+    if len(set(case_ids)) != len(case_ids):
+        raise EvaluationDatasetError("gold case IDs must be unique")
+    if set(case_ids) != set(development).union(test):
+        raise EvaluationDatasetError("every case must appear in exactly one development or test split")
+    return dataset
+
+
+def evaluate_human_answer_assessments(dataset: dict) -> dict:
+    """Aggregate human answer ratings without treating them as model-generated truth."""
+    scores = {field: [] for field in _GOLD_SCORE_FIELDS}
+    entailment_counts = {label: 0 for label in sorted(_GOLD_ENTAILMENT)}
+    per_case = []
+    grouped = {}
+    assessment_count = 0
+    independently_annotated_cases = 0
+    unresolved_cases = 0
+    for case in dataset["cases"]:
+        annotations = case.get("annotations", [])
+        if len(annotations) >= 2:
+            independently_annotated_cases += 1
+        if case.get("adjudication", {}).get("status") == "unresolved":
+            unresolved_cases += 1
+        case_values = {field: [] for field in _GOLD_SCORE_FIELDS}
+        case_assessments = 0
+        for annotation in annotations:
+            for assessment in annotation.get("answer_assessments", []):
+                assessment_count += 1
+                case_assessments += 1
+                entailment_counts[assessment["citation_entailment"]] += 1
+                for field in _GOLD_SCORE_FIELDS:
+                    value = assessment[field]
+                    scores[field].append(value)
+                    case_values[field].append(value)
+        means = {
+            field: (sum(values) / float(len(values)) if values else None)
+            for field, values in case_values.items()
+        }
+        per_case.append({
+            "case_id": case["case_id"],
+            "task_type": case.get("task_type"),
+            "answerability": case["answerability"],
+            "annotation_count": len(annotations),
+            "answer_assessment_count": case_assessments,
+            "mean_scores": means,
+        })
+        key = (case.get("task_type", "unspecified"), case["answerability"])
+        bucket = grouped.setdefault(key, {field: [] for field in _GOLD_SCORE_FIELDS})
+        for field in _GOLD_SCORE_FIELDS:
+            bucket[field].extend(case_values[field])
+    overall = {
+        field: (sum(values) / float(len(values)) if values else None)
+        for field, values in scores.items()
+    }
+    by_group = [
+        {
+            "task_type": key[0],
+            "answerability": key[1],
+            "assessment_count": len(next(iter(values.values()))) if values else 0,
+            "mean_scores": {
+                field: (sum(items) / float(len(items)) if items else None)
+                for field, items in values.items()
+            },
+        }
+        for key, values in sorted(grouped.items())
+    ]
+    return {
+        "dataset_id": dataset["dataset_id"],
+        "dataset_version": dataset["dataset_version"],
+        "case_count": len(dataset["cases"]),
+        "answer_assessment_count": assessment_count,
+        "independently_annotated_case_count": independently_annotated_cases,
+        "unresolved_adjudication_case_count": unresolved_cases,
+        "mean_human_scores": overall,
+        "citation_entailment_counts": entailment_counts,
+        "by_task_and_answerability": by_group,
+        "cases": per_case,
+        "interpretation": "Human annotation aggregates, not an automated proof of answer quality. Report annotator agreement and adjudication separately.",
+    }
