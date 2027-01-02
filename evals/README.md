@@ -96,7 +96,7 @@ Once a completed dataset has `"status": "frozen"`, run the human-score summary w
 py -m cre.research_cli evaluate-gold --dataset evals/research_gold.json --workspace PATH_TO_FROZEN_WORKSPACE.sqlite3
 ~~~
 
-This command validates the frozen dataset structure and summarizes human correctness, completeness, faithfulness, uncertainty-calibration, answer-level citation-entailment, and claim-level citation-entailment assessments overall and by task type/answerability. It does not calculate inter-annotator agreement; that must be reported separately from the preserved independent annotations. It also does not replace retrieval/evidence matching or the existing synthesis traceability checks.
+This command validates the frozen dataset structure and reports gold retrieval and citation passage precision/recall/MRR, human correctness/completeness/faithfulness/uncertainty scores, and answer-level plus claim-level citation-entailment assessments by task type/answerability. It does not calculate inter-annotator agreement; that must be reported separately from the preserved independent annotations. It also does not replace retrieval/evidence matching or the existing synthesis traceability checks.
 
 Do not freeze a dataset until the source snapshot and test split are stable. Keep the held-out test cases out of prompt/model tuning. A one-annotator dataset is provisional and must be described as such; independent review and adjudication are required for stronger claims.
 
