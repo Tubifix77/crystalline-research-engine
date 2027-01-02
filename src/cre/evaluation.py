@@ -415,8 +415,8 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
                 if assessment.get("citation_entailment") not in _GOLD_ENTAILMENT:
                     raise EvaluationDatasetError("case %s has invalid citation_entailment" % case_id)
                 claim_assessments = assessment.get("claim_assessments")
-                if not isinstance(claim_assessments, list) or not claim_assessments:
-                    raise EvaluationDatasetError("case %s requires claim-level citation assessments" % case_id)
+                if not isinstance(claim_assessments, list):
+                    raise EvaluationDatasetError("case %s claim_assessments must be an array" % case_id)
                 assessed_claim_ids = set()
                 for claim_assessment in claim_assessments:
                     if not isinstance(claim_assessment, dict) or not all(
