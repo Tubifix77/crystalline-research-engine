@@ -10,7 +10,7 @@ from .acquisition import ResearchAcquisition, discover_openalex
 from .evaluation import (
     evaluate_citation_integrity, evaluate_retrieval, evaluate_synthesis,
     load_research_evaluation_dataset, load_gold_evaluation_dataset,
-    evaluate_human_answer_assessments,
+    evaluate_human_answer_assessments, validate_gold_source_provenance,
 )
 from .retrieval import ResearchRetriever
 from .lattice_export import export_lattice
