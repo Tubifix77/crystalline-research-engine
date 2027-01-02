@@ -109,7 +109,7 @@ Always publish per-case failures and representative examples alongside aggregate
 
 ## Frozen source manifest
 
-The manifest is the unique set of `(document_id, source_uri)` entries used by all cases. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, and `extraction_version`. Sort entries by `(document_id, source_uri)`, serialize as UTF-8 JSON with `ensure_ascii=False`, `sort_keys=True`, and separators `(',', ':')`, then record the SHA-256 digest in `corpus_snapshot.source_manifest_sha256`. The `evaluate-gold` command requires `--workspace PATH` and verifies the manifest against that workspace in read-only mode.
+The manifest is the unique set of `(document_id, source_uri)` entries used by all cases. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, `extraction_version`, and `extraction_method`. Sort entries by `(document_id, source_uri)`, serialize as UTF-8 JSON with `ensure_ascii=False`, `sort_keys=True`, and separators `(',', ':')`, then record the SHA-256 digest in `corpus_snapshot.source_manifest_sha256`. The `evaluate-gold` command requires `--workspace PATH` and verifies the manifest against that workspace in read-only mode.
 
 ## Acceptance criteria for Step 5 evaluation
 
