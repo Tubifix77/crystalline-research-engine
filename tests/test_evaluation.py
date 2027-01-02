@@ -388,6 +388,7 @@ def test_human_gold_set_rejects_overlapping_splits(tmp_path):
 
 
 def _gold_workspace(tmp_path):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     database = tmp_path / "gold-workspace.sqlite3"
     store = SQLiteSourceStore(str(database))
     document = ingest_bytes(
