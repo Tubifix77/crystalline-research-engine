@@ -17,7 +17,7 @@ This is an exploratory literature-mapping exercise. A connection is not novel me
 | [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested from Frontiers HTML with extractor v4; re-ingestion with extractor v6 is pending passage-boundary validation |
 | [Tunable, reconfigurable, and programmable acoustic metasurfaces: A review](https://doi.org/10.3389/fmats.2023.1132585) | Adjacent wave-control field; active and reconfigurable acoustic mechanisms | Ingested from Frontiers HTML with extractor v4 |
 
-The earlier v3 extractions are superseded by v4. A targeted HTML passage-boundary improvement is now extractor v6: layout-only div/section/article wrappers no longer create passage boundaries. Re-ingest the two Frontiers sources with extractor v6 into a separate test database first, inspect passage-length distributions and samples, then use only accepted v6 extractions. Do not run claim extraction against v3/v4 passages until v6 is evaluated.
+The earlier Frontiers v3 extractions are superseded by v4; the separate PMC v3 full-page capture is retained for review, while the PMC v4 challenge is excluded. A targeted HTML passage-boundary improvement is now extractor v6: layout-only div/section/article wrappers no longer create passage boundaries. Re-ingest the two Frontiers sources with extractor v6 into a separate test database first, inspect passage-length distributions and samples, then use only accepted v6 extractions. Do not run claim extraction against the Frontiers v3/v4 passages until v6 is evaluated.
 
 ### Source acquired separately, not yet in the main experiment workspace
 
@@ -27,7 +27,7 @@ The earlier v3 extractions are superseded by v4. A targeted HTML passage-boundar
 
 ### Excluded source
 
-The attempted PMC retrieval for *Mechanical metamaterials and beyond* returned a reCAPTCHA challenge page, not the paper. Keep that record for acquisition history, but **do not extract claims from it**. The Nature publisher page is an alternative open-access route listed below.
+The database contains two distinct captures for the same PMC URL. The earlier v3 capture is a 395 KB HTML document with 118,705 extracted characters and 627 passages; it appears to be a full article capture but includes navigation/footer material and needs content-quality review before use. The later v4 capture is a 21 KB reCAPTCHA challenge with only 152 extracted characters; exclude that challenge record from research extraction. The Nature publisher page remains an alternative route if the v3 article capture proves unsuitable.
 
 ## Curated candidate pool
 
