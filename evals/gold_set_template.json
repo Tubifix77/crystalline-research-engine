@@ -90,6 +90,16 @@
               "faithfulness": 0,
               "uncertainty_calibration": 0,
               "citation_entailment": "supports",
+              "claim_assessments": [
+                {
+                  "answer_claim_id": "",
+                  "claim_text": "",
+                  "cited_evidence_ids": [],
+                  "entailment": "not_assessable",
+                  "rationale": "",
+                  "not_assessable_reason": ""
+                }
+              ],
               "rationale": "",
               "not_assessable_reason": ""
             }
