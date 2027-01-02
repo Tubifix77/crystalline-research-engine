@@ -7,7 +7,7 @@ Crystalline Research Engine (CRE) is an experimental, local-first research assis
 ## Implemented capabilities
 
 ### Research workflow
-- **Document ingestion:** local PDF, HTML, Markdown, and plain-text files, plus supported public HTTP/HTTPS URLs.
+- **Document ingestion:** local PDF, HTML, Markdown, and plain-text files, plus supported public HTTP/HTTPS URLs. Native PDF text extraction uses PyMuPDF with Unicode NFKC normalization; original PDF bytes and SHA-256 identity are preserved.
 - **Human-assisted research acquisition:** OpenAlex discovery, persistent candidate queue, bounded access checks, normal-browser hand-off for interactive access, and explicitly approved local-file import with provenance.
 - **Source preservation:** original bytes, content SHA-256, source locations, versioned extraction outputs, stable passage IDs, and exact extracted-text offsets.
 - **Bibliographic extraction:** conservative title, author, DOI, venue, date, abstract, keyword, and reference-entry extraction from document metadata and text. Text-derived fields are heuristic and not independently verified.
