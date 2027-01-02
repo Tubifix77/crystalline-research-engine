@@ -127,6 +127,41 @@ def test_corrupt_original_bytes_cannot_be_saved(tmp_path):
 
 
 
+def test_pdf_extraction_uses_unsorted_text_and_nfkc_normalization(monkeypatch):
+    import pymupdf
+
+    calls = []
+
+    class FakePage:
+        def get_text(self, kind, sort=False):
+            calls.append((kind, sort))
+            return "Sti\ufb00ness and di\ufb00erent fish\ufb01"
+
+    class FakeDocument:
+        metadata = {"title": "Normalization test"}
+
+        def __len__(self):
+            return 1
+
+        def __iter__(self):
+            return iter([FakePage()])
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pymupdf, "open", lambda **kwargs: FakeDocument())
+    document = ingest_bytes(
+        b"synthetic pdf bytes", "file:///normalization.pdf",
+        filename="normalization.pdf",
+    )
+
+    assert calls == [("text", False)]
+    assert "Stiffness and different fishfi" in document.extracted_text
+    assert document.extraction_method == "pymupdf"
+    assert document.title == "Normalization test"
+    assert document.spans[0].page_number == 1
+    assert document.content_sha256 == hashlib.sha256(b"synthetic pdf bytes").hexdigest()
+
 def test_pdf_extraction_records_page_numbers_and_unextractable_pages():
     writer = PdfWriter()
     writer.add_blank_page(width=72, height=72)
@@ -136,7 +171,7 @@ def test_pdf_extraction_records_page_numbers_and_unextractable_pages():
 
     assert document.media_type == "application/pdf"
     assert document.metadata["page_count"] == 1
-    assert document.extraction_method == "pypdf"
+    assert document.extraction_method == "pymupdf"
     assert document.extraction_status == "partial"
     assert any("Page 1" in warning for warning in document.warnings)
     assert any("OCR is disabled" in warning for warning in document.warnings)
@@ -151,7 +186,7 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     store = SQLiteSourceStore(str(tmp_path / "versions.sqlite3"))
     first_extraction = store.save(first, raw)
 
-    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "5")
+    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "6")
     second = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
     second_extraction = store.save(second, raw)
 
@@ -411,20 +446,28 @@ def test_pdf_metadata_populates_bibliographic_fields():
 
 def test_pdf_sections_abstract_and_references_keep_page_and_passage_links(monkeypatch):
     class FakePage:
-        def extract_text(self):
+        def get_text(self, kind, sort=False):
+            assert kind == "text"
+            assert sort is False
             return (
                 "Abstract\nThis is the abstract.\nIntroduction\nMain text.\n"
                 "References\n[1] Smith, A. (2020). First.\n"
                 "[2] Doe, B. (2021). Second."
             )
 
-    class FakeReader:
-        def __init__(self, stream, strict=False):
-            self.is_encrypted = False
-            self.metadata = None
-            self.pages = [FakePage()]
+    class FakeDocument:
+        metadata = {}
 
-    monkeypatch.setattr("pypdf.PdfReader", FakeReader)
+        def __len__(self):
+            return 1
+
+        def __iter__(self):
+            return iter([FakePage()])
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("pymupdf.open", lambda **kwargs: FakeDocument())
     document = ingest_bytes(b"synthetic pdf bytes", "file:///study.pdf", filename="study.pdf")
 
     abstract_spans = [
@@ -465,7 +508,7 @@ def test_pdf_ocr_recovers_text_from_scanned_page(monkeypatch):
     )
 
     assert "Recognized scanned text." in document.extracted_text
-    assert document.extraction_method == "pypdf+pytesseract[deu]"
+    assert document.extraction_method == "pymupdf+pytesseract[deu]"
     assert document.metadata["ocr"]["language"] == "deu"
     assert document.metadata["page_extraction"][0]["status"] == "ocr_text"
     assert document.metadata["page_extraction"][0]["character_count"] == len("Recognized scanned text.")
@@ -644,7 +687,7 @@ def test_ocr_attempt_with_no_text_is_preserved_in_provenance(monkeypatch):
         filename="unreadable-scan.pdf", ocr=True,
     )
 
-    assert document.extraction_method == "pypdf+pytesseract[eng]"
+    assert document.extraction_method == "pymupdf+pytesseract[eng]"
     assert document.metadata["ocr"]["text_recovered"] is False
     assert document.metadata["page_extraction"][0]["status"] == "no_text_after_ocr"
     assert document.extraction_status == "partial"
