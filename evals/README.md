@@ -113,3 +113,27 @@ py scripts/export_gold_annotation_packet.py --database "$env:USERPROFILE\Documen
 ~~~
 
 The exporter does not modify the SQLite workspace. It records the latest extraction per document, source-byte and extracted-text hashes, source URIs, extraction provenance, exact passage IDs/text/offsets, and review flags. It deliberately retains suspicious documents (for example browser challenges) but flags them for exclusion/review rather than silently dropping them. The packet is a source inventory only: it contains no generated questions or labels and is not a benchmark. Inspect source identity and review flags before selecting sources for the gold set.
+
+## Human-gold calibration batch and pull-and-run checks
+
+`gold_calibration_batch.json` contains 12 draft questions across the three selected review papers, including single-source, limitations/methods, and cross-paper comparison tasks. Its 15 candidate passage anchors are navigation aids only. They are **not** gold evidence labels: relevance grades, proposition relationships, answerability, answer facets, system runs, and answer assessments remain unfilled for human review.
+
+The calibration file stores only source identifiers, hashes, short exact quote anchors, passage IDs, and offsets. It does not copy full source articles into the repository. The source inventory JSON remains in the user's research workspace.
+
+After pulling the branch, run the complete Python test suite and read-only calibration checks in PowerShell:
+
+~~~powershell
+cd C:\Users\tuebo\OneDrive\repos\2
+git pull --ff-only origin feat/human-assisted-research-acquisition
+.\scripts\run_gold_calibration_checks.ps1
+~~~
+
+To use a packet in another location:
+
+~~~powershell
+.\scripts\run_gold_calibration_checks.ps1 -Packet "D:\path\to\gold_annotation_packet.json"
+~~~
+
+The script runs `py -m pytest -q`, then validates the calibration batch against the supplied source inventory. The validator checks the canonical inventory and calibration manifest hashes, source-document/extraction provenance, passage membership, and exact quote offsets. It is read-only. It does not connect to a model, generate answers, decide relevance, or freeze a benchmark.
+
+The 12 questions are a **calibration draft**, not a representative held-out test set. Reviewers must inspect the original papers, revise or reject questions and anchors, add distractors/negative evidence where appropriate, and independently annotate the accepted cases using `GOLD_SET_ANNOTATION_GUIDE.md`. Expand the corpus beyond these three review papers before claiming representative Step 5.2 results.
