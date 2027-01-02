@@ -62,7 +62,8 @@
   - [x] Revalidate redirects, resolve and validate public DNS answers at connection time, pin the socket destination, preserve original-host TLS verification, disable environment proxies, and enforce URL response/time limits.
   - [x] Add SQLite WAL, busy timeout, consistent backup, integrity/foreign-key checks, and concurrent-write tests.
   - [ ] Complete deployment-level egress isolation, authentication/authorization, managed secrets, observability, monitored backup/restore drills, and representative load/concurrency testing.
-  - [ ] Complete deployment threat modelling and independent SSRF/network-boundary review.
+  - [x] Draft a preliminary deployment threat model documenting assets, trust boundaries, current controls, residual risks, and required deployment safeguards; it is explicitly not an independent assessment.
+  - [ ] Complete independent threat modelling and SSRF/network-boundary review, including network-level egress tests and documented findings/remediation.
 
 ## Completion rule
 
