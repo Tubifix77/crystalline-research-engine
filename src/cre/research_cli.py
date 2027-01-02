@@ -9,7 +9,8 @@ from .assistant import ResearchAssistant
 from .acquisition import ResearchAcquisition, discover_openalex
 from .evaluation import (
     evaluate_citation_integrity, evaluate_retrieval, evaluate_synthesis,
-    load_research_evaluation_dataset,
+    load_research_evaluation_dataset, load_gold_evaluation_dataset,
+    evaluate_human_answer_assessments,
 )
 from .retrieval import ResearchRetriever
 from .lattice_export import export_lattice
@@ -123,6 +124,11 @@ def _parser():
     evaluate.add_argument("--synthesis-id")
     evaluate.add_argument("--synthesis-case-id")
 
+    evaluate_gold = commands.add_parser(
+        "evaluate-gold", help="validate and summarize a frozen human-annotated gold set"
+    )
+    evaluate_gold.add_argument("--dataset", required=True, help="frozen human-annotated gold-set JSON")
+
     workflow = commands.add_parser(
         "workflow",
         help="run ingestion, extraction, citation generation, optional verification, indexing, and synthesis",
@@ -149,6 +155,19 @@ def _parser():
 
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "evaluate-gold":
+        try:
+            dataset = load_gold_evaluation_dataset(args.dataset)
+            result = evaluate_human_answer_assessments(dataset)
+        except Exception as error:
+            print(json.dumps({
+                "error": type(error).__name__,
+                "message": str(error),
+            }, ensure_ascii=False), file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
     if args.command == "export-lattice":
         try:
             result = export_lattice(
