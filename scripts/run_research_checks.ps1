@@ -1,0 +1,37 @@
+param(
+    [string]$Database = (Join-Path $env:USERPROFILE "Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3"),
+    [switch]$SkipTests
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $RepoRoot
+try {
+    Write-Host "=== Crystaline Research Engine: local checks ===" -ForegroundColor Cyan
+    Write-Host "Repository: $RepoRoot"
+    Write-Host "Database:   $Database"
+
+    if (-not $SkipTests) {
+        Write-Host ""
+        Write-Host "=== Full automated test suite ===" -ForegroundColor Cyan
+        & py -m pytest -q
+        if ($LASTEXITCODE -ne 0) {
+            throw "Pytest failed with exit code $LASTEXITCODE"
+        }
+    }
+
+    $ReportPath = Join-Path (Split-Path -Parent $Database) "research_corpus_audit.json"
+    Write-Host ""
+    Write-Host "=== Research corpus audit (read-only) ===" -ForegroundColor Cyan
+    & py -m cre.corpus_audit --db $Database --json-output $ReportPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Corpus audit reported a problem (exit code $LASTEXITCODE)"
+    }
+
+    Write-Host ""
+    Write-Host "Audit report saved to: $ReportPath" -ForegroundColor Green
+    Write-Host "All requested checks passed." -ForegroundColor Green
+}
+finally {
+    Pop-Location
+}
