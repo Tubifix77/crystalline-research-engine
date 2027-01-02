@@ -281,7 +281,9 @@ def _valid_gold_dataset():
                 "source_uri": "https://example.test/source",
                 "document_id": "doc-1",
                 "source_sha256": "b" * 64,
-                "extracted_text_sha256": "c" * 64
+                "extracted_text_sha256": "c" * 64,
+                "extraction_version": "test-v1",
+                "extraction_method": "test"
             }],
             "gold_evidence": [{
                 "evidence_id": "gold-e1",
@@ -397,7 +399,7 @@ def _gold_workspace(tmp_path):
     store.save(document)
     with sqlite3.connect(database) as db:
         extraction = db.execute("""
-            SELECT extraction_id, extracted_text, extractor_version
+            SELECT extraction_id, extracted_text, extractor_version, extraction_method
             FROM document_extractions WHERE document_id = ?
         """, (document.document_id,)).fetchone()
     text_hash = hashlib.sha256(extraction[1].encode("utf-8")).hexdigest()
@@ -407,6 +409,7 @@ def _gold_workspace(tmp_path):
         "source_sha256": document.content_sha256,
         "extracted_text_sha256": text_hash,
         "extraction_version": extraction[2],
+        "extraction_method": extraction[3],
     }
     dataset = _valid_gold_dataset()
     case = dataset["cases"][0]
@@ -427,6 +430,7 @@ def _gold_workspace(tmp_path):
         "source_sha256": source_document["source_sha256"],
         "extracted_text_sha256": text_hash,
         "extraction_version": extraction[2],
+        "extraction_method": extraction[3],
     }]
     manifest_bytes = json.dumps(
         manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
