@@ -5,7 +5,7 @@ import sqlite3
 from uuid import uuid4
 
 from cre.evaluation import (load_gold_evaluation_dataset, evaluate_human_answer_assessments,
-                            validate_gold_source_provenance)
+                            validate_gold_source_provenance, evaluate_gold_run_metrics)
 
 from cre import (
     ClaimEvidenceLink,
@@ -318,7 +318,9 @@ def _valid_gold_dataset():
                 "embedding_model": "test-embed",
                 "retrieval_config": {},
                 "answer": "The source reports abc.",
-                "cited_evidence_ids": ["gold-e1"]
+                "cited_evidence_ids": ["gold-e1"],
+                "retrieved_passage_ids": ["passage-1"],
+                "cited_passage_ids": ["passage-1"]
             }],
             "annotations": [
                 {
@@ -495,3 +497,20 @@ def test_human_gold_set_rejects_duplicate_split_ids(tmp_path):
 
     with pytest.raises(EvaluationDatasetError, match="unique non-empty strings"):
         load_gold_evaluation_dataset(path)
+
+
+
+def test_gold_run_metrics_measure_retrieval_and_citation_passage_coverage():
+    dataset = _valid_gold_dataset()
+    run = dataset["cases"][0]["system_runs"][0]
+    run["retrieved_passage_ids"] = ["passage-1", "distractor"]
+    run["cited_passage_ids"] = ["passage-1", "distractor"]
+
+    report = evaluate_gold_run_metrics(dataset)
+
+    assert report["case_run_count"] == 1
+    assert report["macro_retrieval_precision"] == 0.5
+    assert report["macro_retrieval_recall"] == 1.0
+    assert report["macro_mean_reciprocal_rank"] == 1.0
+    assert report["macro_citation_precision"] == 0.5
+    assert report["macro_citation_recall"] == 1.0
