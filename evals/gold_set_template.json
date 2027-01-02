@@ -65,7 +65,9 @@
           "embedding_model": "",
           "retrieval_config": {},
           "answer": "",
-          "cited_evidence_ids": []
+          "cited_evidence_ids": [],
+          "retrieved_passage_ids": [],
+          "cited_passage_ids": []
         }
       ],
       "annotations": [
