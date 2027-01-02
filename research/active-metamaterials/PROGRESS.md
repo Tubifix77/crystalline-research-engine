@@ -130,3 +130,21 @@ The local check run after the v6 diagnostics change completed with 188 tests pas
 The raw HTML counters show the two Frontiers pages are list-heavy (mechanical review: 1,052 `li`, 744 `p`; acoustic review: 641 `li`, 331 `p`). The shortest extracted samples include isolated numeric labels and tiny reference/UI labels. This makes nested list/paragraph markup and reference-page content plausible contributors, but does not yet prove which pattern creates the fragments.
 
 The latest branch adds read-only per-list diagnostics: list-item text lengths, numeric-only items, nested block-tag counts, and representative short list items. Re-run `-DiagnoseFrontiers` after pulling the latest branch and inspect `html_list_structure` in the output before changing passage-boundary behavior. No further HTML extraction change is accepted yet.
+
+## Gold-set calibration progress (2027-01-02)
+
+The read-only source inventory exported from the Active-Metamaterials workspace was inspected. It contains three usable review-paper records for a first calibration tranche (one PMC v3 extraction and two Frontiers v4 extractions), plus duplicate older Frontiers v3 snapshots and one reCAPTCHA challenge capture. The challenge record is excluded from research evidence. The older Frontiers v3 snapshots are retained as extraction-regression material, not separate scholarly works.
+
+A 12-question calibration draft is now checked in at `evals/gold_calibration_batch.json`:
+
+- 3 questions anchored in *Mechanical metamaterials and beyond*.
+- 3 questions anchored in *Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review*.
+- 3 questions anchored in *Tunable, reconfigurable, and programmable acoustic metasurfaces: A review*.
+- 3 cross-paper comparison questions.
+- 15 candidate passage anchors with exact extracted-text offsets and source/passage provenance.
+
+The anchors are deliberately marked `candidate_anchor_not_human_verified`; all questions remain `draft_question_requires_human_review`, and answerability remains `not_assessed`. No relevance grades, proposition relationships, answer facets, system answers, answer-quality scores, or adjudications have been generated. The draft must not be used as a frozen gold set or reported as benchmark performance.
+
+The branch now includes `scripts/validate_gold_calibration.py`, `tests/test_gold_calibration.py`, and `scripts/run_gold_calibration_checks.ps1`. The validator checks the source inventory and calibration manifest hashes, source/extraction provenance, exact quote offsets, passage membership, and draft-only annotation boundaries. It opens no database and makes no changes. The focused tests passed locally (7 passed); the validator passed against the exported six-record inventory (12 cases, 3 selected source documents, 15 anchors).
+
+**Next evaluation work:** manually review the 12 questions and each candidate anchor against the original papers; add or reject evidence and distractors; then independently annotate the accepted calibration cases using `GOLD_SET_ANNOTATION_GUIDE.md`. Expand beyond the three review papers with primary studies and disciplinary breadth before the 30–50-question pilot and held-out evaluation. Agreement statistics, adjudication, held-out retrieval/citation/answer-quality reporting, and Step 5.2 completion remain outstanding.
