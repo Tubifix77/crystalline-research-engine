@@ -65,7 +65,7 @@ def audit_database(database: str) -> Dict[str, Any]:
 
             for row in passages:
                 start, end = row["char_start"], row["char_end"]
-                if start < 0 or end < start or text[start:end] != row["text"]:
+                if start < 0 or end < start or end > len(text) or text[start:end] != row["text"]:
                     offset_errors.append(row["ordinal"])
                 for label, pattern in _BOILERPLATE_PATTERNS.items():
                     if pattern.search(row["text"]):
@@ -137,7 +137,7 @@ def audit_database(database: str) -> Dict[str, Any]:
             "source_hash_errors": total_hash_errors,
             "documents": documents,
             "overall_status": (
-                "PASS" if integrity == "ok" and not foreign_key_errors
+                "PASS" if documents and integrity == "ok" and not foreign_key_errors
                 and not total_offset_errors and not total_hash_errors
                 and all(d["extraction_status"] == "complete" for d in documents)
                 else "REVIEW"
