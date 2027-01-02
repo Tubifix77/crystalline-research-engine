@@ -53,6 +53,74 @@ def _html_structure_diagnostics(raw: bytes) -> Dict[str, Any]:
         "top_tags": dict(counts.most_common(15)),
     }
 
+class _HTMLListDiagnostics(HTMLParser):
+    """Measure list-item text and nested block markup in the original HTML."""
+
+    BLOCK_TAGS = {
+        "p", "div", "section", "article", "h1", "h2", "h3",
+        "h4", "h5", "h6", "ul", "ol", "table", "tr",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.items = []
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if self.stack and tag in self.BLOCK_TAGS:
+            self.stack[-1]["nested_blocks"][tag] += 1
+        if tag == "li":
+            item = {"parts": [], "nested_blocks": Counter()}
+            self.items.append(item)
+            self.stack.append(item)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "li" and self.stack:
+            self.stack.pop()
+
+    def handle_data(self, data):
+        if self.stack:
+            self.stack[-1]["parts"].append(data)
+
+
+def _html_list_diagnostics(raw: bytes) -> Dict[str, Any]:
+    """Report whether short extracted passages correspond to short/nested list items."""
+    parser = _HTMLListDiagnostics()
+    parser.feed(raw.decode("utf-8", errors="replace"))
+    rows = []
+    nested_count = 0
+    for ordinal, item in enumerate(parser.items):
+        text = " ".join(" ".join(item["parts"]).split())
+        nested = dict(item["nested_blocks"])
+        nested_count += int(bool(nested))
+        rows.append({
+            "ordinal": ordinal,
+            "length": len(text),
+            "numeric_only": bool(text) and bool(re.fullmatch(r"[\\d.()\\[\\]-]+", text)),
+            "nested_block_tags": nested,
+            "text": text,
+        })
+    short = [row for row in rows if row["length"] < 80]
+    return {
+        "list_item_count": len(rows),
+        "short_list_item_count": len(short),
+        "numeric_only_count": sum(row["numeric_only"] for row in rows),
+        "items_with_nested_blocks": nested_count,
+        "nested_block_tag_counts": dict(Counter(
+            tag for row in rows for tag, count in row["nested_block_tags"].items()
+            for _ in range(count)
+        )),
+        "short_item_samples": sorted(
+            short, key=lambda row: (row["length"], row["ordinal"])
+        )[:20],
+    }
+
+
 def _connect_readonly(database: str) -> sqlite3.Connection:
     path = Path(database).expanduser().resolve()
     if not path.is_file():
@@ -137,6 +205,10 @@ def audit_database(database: str) -> Dict[str, Any]:
                 _html_structure_diagnostics(extraction["original_content"])
                 if extraction["media_type"] == "text/html" else None
             )
+            html_list_diagnostics = (
+                _html_list_diagnostics(extraction["original_content"])
+                if extraction["media_type"] == "text/html" else None
+            )
             documents.append({
                 "document_id": extraction["document_id"],
                 "title": extraction["title"],
@@ -161,6 +233,7 @@ def audit_database(database: str) -> Dict[str, Any]:
                 "figure_or_table_caption_passages": figure_captions,
                 "boilerplate_markers": boilerplate,
                 "html_structure": html_diagnostics,
+                "html_list_structure": html_list_diagnostics,
                 "short_passage_samples": short_samples,
                 "offset_errors": offset_errors,
                 "warnings": warnings,
