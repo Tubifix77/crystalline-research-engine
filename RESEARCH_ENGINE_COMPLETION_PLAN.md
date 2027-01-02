@@ -54,6 +54,9 @@
   - [x] Add a synthetic retrieval smoke dataset, deterministic corpus seeder, dataset validation, and precision@k, recall@k, MRR, and hit-rate metrics.
   - [x] Add source-integrity, citation-support coverage, synthesis-reference, and finding-to-evidence traceability metrics.
   - [ ] Build a representative human-annotated gold set and independently assess answer correctness, completeness, and faithfulness; current support-rate metrics are only proxies.
+  - [x] Define a human annotation protocol, evidence/relevance labels, answer-quality rubric, provenance requirements, double-annotation/adjudication workflow, and split/reporting rules.
+  - [x] Add a structured gold-set template, frozen-dataset validation, and a CLI summary for human answer assessments; draft/template data is explicitly rejected.
+  - [ ] Populate and freeze a representative real-source gold set, independently annotate and adjudicate it, and report held-out retrieval/citation/answer-quality results with agreement and failure analysis.
 - [ ] Harden security, reliability, error handling, reproducibility, and performance; document remaining limitations.
   - [x] Treat source passages as untrusted data in model prompts.
   - [x] Revalidate redirects, resolve and validate public DNS answers at connection time, pin the socket destination, preserve original-host TLS verification, disable environment proxies, and enforce URL response/time limits.
