@@ -11,6 +11,7 @@ from .evaluation import (
     evaluate_citation_integrity, evaluate_retrieval, evaluate_synthesis,
     load_research_evaluation_dataset, load_gold_evaluation_dataset,
     evaluate_human_answer_assessments, validate_gold_source_provenance,
+    evaluate_gold_run_metrics,
 )
 from .retrieval import ResearchRetriever
 from .lattice_export import export_lattice
@@ -161,6 +162,7 @@ def main(argv=None) -> int:
             dataset = load_gold_evaluation_dataset(args.dataset)
             provenance = validate_gold_source_provenance(dataset, args.workspace)
             result = evaluate_human_answer_assessments(dataset)
+            result["run_metrics"] = evaluate_gold_run_metrics(dataset)
             result["provenance_validation"] = provenance
         except Exception as error:
             print(json.dumps({
