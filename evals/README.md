@@ -21,7 +21,7 @@ Create a separate evaluation workspace, seed its records, and run retrieval eval
 
 ~~~bash
 python evals/seed_smoke_corpus.py --db research-eval.sqlite3
-cre-research --db research-eval.sqlite3 evaluate \
+py -m cre.research_cli --db research-eval.sqlite3 evaluate \
   --dataset evals/research_smoke.json --top-k 3
 ~~~
 
@@ -32,7 +32,7 @@ The seeder creates deterministic source text, claim/evidence records, and citati
 After seeding, the output includes stored claim IDs. Supply one or more claim IDs to measure source-integrity and support-verification status:
 
 ~~~bash
-cre-research --db research-eval.sqlite3 evaluate \
+py -m cre.research_cli --db research-eval.sqlite3 evaluate \
   --dataset evals/research_smoke.json \
   --claim-id CLAIM_ID
 ~~~
@@ -44,7 +44,7 @@ This reports properties such as stored-source integrity pass rate and citation s
 To evaluate a persisted synthesis, provide its synthesis ID. To compare it with a case in the dataset, also supply that case ID:
 
 ~~~bash
-cre-research --db research-eval.sqlite3 evaluate \
+py -m cre.research_cli --db research-eval.sqlite3 evaluate \
   --dataset evals/research_smoke.json \
   --synthesis-id SYNTHESIS_ID \
   --synthesis-case-id photovoltaic-synthesis
