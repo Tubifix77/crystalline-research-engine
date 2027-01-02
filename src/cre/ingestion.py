@@ -23,7 +23,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
-EXTRACTOR_VERSION = "4"
+EXTRACTOR_VERSION = "5"
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".html", ".htm", ".pdf"}
 
 
@@ -335,64 +335,80 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
 
     if suffix == ".pdf":
         try:
-            from pypdf import PdfReader
-            import io
-            reader = PdfReader(io.BytesIO(raw), strict=False)
-            if getattr(reader, "is_encrypted", False):
-                raise IngestionError("encrypted PDFs are not supported")
-            page_count = len(reader.pages)
-            if page_count > max_pages:
-                raise IngestionError("PDF exceeds the configured page limit")
-            pages = []
-            page_diagnostics = []
-            ocr_attempted = False
-            ocr_used = False
-            for index, page in enumerate(reader.pages):
-                text = page.extract_text() or ""
-                if text.strip():
-                    page_status = "native_text"
-                elif ocr:
-                    ocr_attempted = True
-                    text = _ocr_pdf_page(raw, index, ocr_language) or ""
+            import pymupdf
+            import unicodedata
+
+            pdf = pymupdf.open(stream=raw, filetype="pdf")
+            try:
+                if getattr(pdf, "needs_pass", False):
+                    raise IngestionError("encrypted PDFs are not supported")
+                page_count = len(pdf)
+                if page_count > max_pages:
+                    raise IngestionError("PDF exceeds the configured page limit")
+                pages = []
+                page_diagnostics = []
+                ocr_attempted = False
+                ocr_used = False
+                for index, page in enumerate(pdf):
+                    text = unicodedata.normalize(
+                        "NFKC", page.get_text("text", sort=False) or ""
+                    )
                     if text.strip():
-                        ocr_used = True
-                        page_status = "ocr_text"
+                        page_status = "native_text"
+                    elif ocr:
+                        ocr_attempted = True
+                        text = unicodedata.normalize(
+                            "NFKC", _ocr_pdf_page(raw, index, ocr_language) or ""
+                        )
+                        if text.strip():
+                            ocr_used = True
+                            page_status = "ocr_text"
+                        else:
+                            page_status = "no_text_after_ocr"
+                            warnings.append(
+                                "Page %d contains no extractable text; OCR returned no text."
+                                % (index + 1)
+                            )
                     else:
-                        page_status = "no_text_after_ocr"
-                        warnings.append("Page %d contains no extractable text; OCR returned no text." % (index + 1))
-                else:
-                    page_status = "no_text_ocr_disabled"
-                    warnings.append("Page %d contains no extractable text; OCR is disabled." % (index + 1))
-                page_diagnostics.append({
-                    "page_number": index + 1,
-                    "status": page_status,
-                    "character_count": len(text.strip()),
-                })
-                pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
-            doc_metadata["page_count"] = page_count
-            doc_metadata["page_extraction"] = page_diagnostics
-            pdf_metadata = reader.metadata
-            if pdf_metadata:
+                        page_status = "no_text_ocr_disabled"
+                        warnings.append(
+                            "Page %d contains no extractable text; OCR is disabled."
+                            % (index + 1)
+                        )
+                    page_diagnostics.append({
+                        "page_number": index + 1,
+                        "status": page_status,
+                        "character_count": len(text.strip()),
+                    })
+                    pages.append((index + 1, _separate_pdf_headings(text, index + 1)))
+                doc_metadata["page_count"] = page_count
+                doc_metadata["page_extraction"] = page_diagnostics
+                pdf_info = {}
+                pdf_metadata = getattr(pdf, "metadata", None) or {}
                 for key in ("title", "author", "subject", "keywords", "creator", "producer"):
-                    value = getattr(pdf_metadata, key, None)
+                    value = pdf_metadata.get(key)
                     if value:
                         pdf_info[key] = str(value).strip()
                 if pdf_info.get("title"):
                     title = pdf_info["title"]
                 if pdf_info:
                     doc_metadata["pdf_info"] = dict(pdf_info)
-            method = ("pypdf+pytesseract[%s]" % ocr_language) if ocr_attempted else "pypdf"
-            if ocr_attempted:
-                doc_metadata["ocr"] = {
-                    "engine": "tesseract",
-                    "language": ocr_language,
-                    "render_scale": 2,
-                    "text_recovered": ocr_used,
-                }
+                method = ("pymupdf+pytesseract[%s]" % ocr_language) if ocr_attempted else "pymupdf"
+                if ocr_attempted:
+                    doc_metadata["ocr"] = {
+                        "engine": "tesseract",
+                        "language": ocr_language,
+                        "render_scale": 2,
+                        "text_recovered": ocr_used,
+                    }
+            finally:
+                pdf.close()
         except IngestionError:
             raise
         except ImportError as error:
-            raise IngestionError('PDF support requires the optional dependency: pip install ".[pdf]"') from error
+            raise IngestionError(
+                'PDF support requires the optional dependency: pip install ".[pdf]"'
+            ) from error
         except Exception as error:
             raise IngestionError("could not extract PDF: %s" % error) from error
         media_type = "application/pdf"
