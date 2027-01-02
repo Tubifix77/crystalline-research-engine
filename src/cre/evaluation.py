@@ -505,7 +505,7 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
                 extraction_info = extraction_cache[key]
                 if extraction_info["text_hash"] != document["extracted_text_sha256"]:
                     raise EvaluationDatasetError("extracted-text hash mismatch for document %s" % document_id)
-                manifest[(document_id, source_uri)] = {
+                manifest_entry = {
                     "document_id": document_id,
                     "source_uri": source_uri,
                     "source_sha256": actual_source_hash,
@@ -513,6 +513,13 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
                     "extraction_version": document["extraction_version"],
                     "extraction_method": document["extraction_method"],
                 }
+                manifest_key = (document_id, source_uri)
+                if manifest_key in manifest and manifest[manifest_key] != manifest_entry:
+                    raise EvaluationDatasetError(
+                        "source document has inconsistent frozen extraction provenance: %s"
+                        % document_id
+                    )
+                manifest[manifest_key] = manifest_entry
 
             for evidence in case["gold_evidence"]:
                 document = next(
