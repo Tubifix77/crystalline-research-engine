@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 try {
-    Write-Host "=== Crystaline Research Engine: local checks ===" -ForegroundColor Cyan
+    Write-Host "=== Crystalline Research Engine: local checks ===" -ForegroundColor Cyan
     Write-Host "Repository: $RepoRoot"
     Write-Host "Database:   $Database"
 
