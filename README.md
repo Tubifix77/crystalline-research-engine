@@ -354,3 +354,28 @@ Use CRE to explore and organize research, not as an autonomous authority for sci
 ## License and contributions
 
 The project is provided as-is for research and educational purposes. Contributions, issues, and feature requests are welcome through the GitHub repository: https://github.com/Tubifix77/crystalline-research-engine
+
+
+## Local research checks
+
+For the Active-Metamaterials experiment on Windows, fetch the research branch and run the repository's one-command check script from the repository root:
+
+~~~powershell
+.\scripts\run_research_checks.ps1
+~~~
+
+The script runs the complete pytest suite, then performs a **read-only** audit of the experiment database at `%USERPROFILE%\Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3`. It checks SQLite integrity, foreign keys, original-source SHA-256 values, exact passage offsets, extraction status, passage-length distributions, likely HTML boilerplate, and representative passage samples. It writes `research_corpus_audit.json` beside the database.
+
+To audit a different workspace:
+
+~~~powershell
+.\scripts\run_research_checks.ps1 -Database "C:\path\to\research.sqlite3"
+~~~
+
+To skip pytest when only rechecking the corpus:
+
+~~~powershell
+.\scripts\run_research_checks.ps1 -SkipTests
+~~~
+
+The audit never changes the database. A report can have `integrity_status: PASS` and `overall_status: REVIEW` when it detects extraction-quality flags such as CAPTCHA text or a high fraction of very short passages. Review those flags and samples before spending time on model extraction. The script does not treat passage length or boilerplate heuristics as proof that a source is good or bad.
