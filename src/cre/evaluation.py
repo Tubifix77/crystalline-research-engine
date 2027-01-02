@@ -382,6 +382,14 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
                 not isinstance(value, str) or not value for value in cited_ids
             ):
                 raise EvaluationDatasetError("case %s has invalid system-run cited_evidence_ids" % case_id)
+            for field in ("retrieved_passage_ids", "cited_passage_ids"):
+                values = run.get(field)
+                if (
+                    not isinstance(values, list)
+                    or any(not isinstance(value, str) or not value for value in values)
+                    or len(values) != len(set(values))
+                ):
+                    raise EvaluationDatasetError("case %s has invalid system-run %s" % (case_id, field))
             if run["run_id"] in run_ids:
                 raise EvaluationDatasetError("case %s has duplicate system_run ID" % case_id)
             run_ids.add(run["run_id"])
@@ -572,6 +580,95 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
         }
     finally:
         db.close()
+
+
+def evaluate_gold_run_metrics(dataset: dict) -> dict:
+    """Compare recorded retrieval/citation passage IDs with human-relevant gold spans."""
+    reports = []
+    grouped = {}
+    for case in dataset["cases"]:
+        relevant = {
+            item["passage_id"] for item in case["gold_evidence"]
+            if item["relevance_grade"] >= 2
+        }
+        for run in case["system_runs"]:
+            retrieved = run["retrieved_passage_ids"]
+            cited = run["cited_passage_ids"]
+            if relevant:
+                retrieved_hits = [value for value in retrieved if value in relevant]
+                cited_hits = [value for value in cited if value in relevant]
+                retrieval_precision = len(retrieved_hits) / float(len(retrieved)) if retrieved else 0.0
+                retrieval_recall = len(set(retrieved_hits)) / float(len(relevant))
+                first_rank = next(
+                    (rank for rank, value in enumerate(retrieved, start=1) if value in relevant),
+                    None,
+                )
+                reciprocal_rank = 1.0 / first_rank if first_rank else 0.0
+                citation_precision = len(cited_hits) / float(len(cited)) if cited else 0.0
+                citation_recall = len(set(cited_hits)) / float(len(relevant))
+            else:
+                retrieved_hits = []
+                cited_hits = []
+                retrieval_precision = retrieval_recall = reciprocal_rank = None
+                citation_precision = citation_recall = None
+            report = {
+                "case_id": case["case_id"],
+                "task_type": case.get("task_type"),
+                "answerability": case["answerability"],
+                "run_id": run["run_id"],
+                "gold_relevant_passage_count": len(relevant),
+                "retrieved_passage_count": len(retrieved),
+                "retrieved_relevant_count": len(set(retrieved_hits)),
+                "retrieval_precision": retrieval_precision,
+                "retrieval_recall": retrieval_recall,
+                "mean_reciprocal_rank": reciprocal_rank,
+                "cited_passage_count": len(cited),
+                "cited_relevant_count": len(set(cited_hits)),
+                "citation_precision": citation_precision,
+                "citation_recall": citation_recall,
+                "unanswerable_retrieval_count": len(retrieved) if not relevant else 0,
+                "unanswerable_citation_count": len(cited) if not relevant else 0,
+            }
+            reports.append(report)
+            bucket = grouped.setdefault(case["answerability"], [])
+            bucket.append(report)
+
+    def average(items, field):
+        values = [item[field] for item in items if item[field] is not None]
+        return sum(values) / float(len(values)) if values else None
+
+    answerable_reports = [item for item in reports if item["gold_relevant_passage_count"] > 0]
+    by_answerability = []
+    for answerability, items in sorted(grouped.items()):
+        by_answerability.append({
+            "answerability": answerability,
+            "run_count": len(items),
+            "retrieval_precision": average(items, "retrieval_precision"),
+            "retrieval_recall": average(items, "retrieval_recall"),
+            "mean_reciprocal_rank": average(items, "mean_reciprocal_rank"),
+            "citation_precision": average(items, "citation_precision"),
+            "citation_recall": average(items, "citation_recall"),
+            "unanswerable_retrieval_count": sum(item["unanswerable_retrieval_count"] for item in items),
+            "unanswerable_citation_count": sum(item["unanswerable_citation_count"] for item in items),
+        })
+    return {
+        "case_run_count": len(reports),
+        "answerable_case_run_count": len(answerable_reports),
+        "macro_retrieval_precision": average(answerable_reports, "retrieval_precision"),
+        "macro_retrieval_recall": average(answerable_reports, "retrieval_recall"),
+        "macro_mean_reciprocal_rank": average(answerable_reports, "mean_reciprocal_rank"),
+        "macro_citation_precision": average(answerable_reports, "citation_precision"),
+        "macro_citation_recall": average(answerable_reports, "citation_recall"),
+        "unanswerable_retrieval_count": sum(item["unanswerable_retrieval_count"] for item in reports),
+        "unanswerable_citation_count": sum(item["unanswerable_citation_count"] for item in reports),
+        "by_answerability": by_answerability,
+        "cases": reports,
+        "interpretation": (
+            "Passage-ID matching measures whether recorded retrieval and citations hit human-labelled "
+            "grade-2/3 evidence. It does not by itself assess answer correctness or entailment; use the "
+            "independent human answer and claim-level citation assessments for those dimensions."
+        ),
+    }
 
 
 def evaluate_human_answer_assessments(dataset: dict) -> dict:
