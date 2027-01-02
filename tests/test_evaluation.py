@@ -1,5 +1,8 @@
 from pathlib import Path
+import json
 from uuid import uuid4
+
+from cre.evaluation import load_gold_evaluation_dataset, evaluate_human_answer_assessments
 
 from cre import (
     ClaimEvidenceLink,
@@ -237,3 +240,144 @@ def test_evaluation_dataset_rejects_missing_gold_selectors(tmp_path):
     import pytest
     with pytest.raises(EvaluationDatasetError, match="expected_evidence selectors"):
         load_research_evaluation_dataset(dataset_path)
+
+
+
+def _valid_gold_dataset():
+    assessment = {
+        "run_id": "run-1",
+        "correctness": 3,
+        "completeness": 2,
+        "faithfulness": 3,
+        "uncertainty_calibration": 2,
+        "citation_entailment": "supports",
+        "rationale": "The answer is supported by the frozen source."
+    }
+    return {
+        "schema_version": 1,
+        "dataset_id": "test-gold",
+        "dataset_version": "1.0.0",
+        "status": "frozen",
+        "corpus_snapshot": {
+            "snapshot_id": "snapshot-1",
+            "source_manifest_sha256": "a" * 64,
+            "extraction_version": "html-v4"
+        },
+        "split_policy": {
+            "development_case_ids": ["case-1"],
+            "test_case_ids": [],
+            "frozen_at": "2027-01-02T00:00:00Z",
+            "leakage_review": "Reviewed"
+        },
+        "cases": [{
+            "case_id": "case-1",
+            "question": "What does the source report?",
+            "task_type": "single_source",
+            "answerability": "answerable",
+            "source_documents": [{
+                "source_uri": "https://example.test/source",
+                "document_id": "doc-1",
+                "source_sha256": "b" * 64,
+                "extracted_text_sha256": "c" * 64
+            }],
+            "gold_evidence": [{
+                "evidence_id": "gold-e1",
+                "source_uri": "https://example.test/source",
+                "document_id": "doc-1",
+                "passage_id": "passage-1",
+                "char_start": 0,
+                "char_end": 3,
+                "exact_quote": "abc",
+                "relevance_grade": 3,
+                "proposition": "The source reports abc.",
+                "relationship": "supports"
+            }],
+            "required_answer_facets": ["Report the source finding."],
+            "material_qualifications": [],
+            "known_contradictions": [],
+            "known_gaps": [],
+            "system_runs": [{
+                "run_id": "run-1",
+                "commit": "abc123",
+                "model_provider": "test",
+                "model": "test-model",
+                "model_version": "1",
+                "prompt_version": "1",
+                "embedding_model": "test-embed",
+                "retrieval_config": {},
+                "answer": "The source reports abc.",
+                "cited_evidence_ids": ["gold-e1"]
+            }],
+            "annotations": [
+                {
+                    "annotator_id": "annotator-a",
+                    "evidence_labels": [{
+                        "evidence_id": "gold-e1",
+                        "relevance_grade": 3,
+                        "relationship": "supports",
+                        "rationale": "Direct statement."
+                    }],
+                    "answer_assessments": [assessment]
+                },
+                {
+                    "annotator_id": "annotator-b",
+                    "evidence_labels": [{
+                        "evidence_id": "gold-e1",
+                        "relevance_grade": 3,
+                        "relationship": "supports",
+                        "rationale": "Direct statement."
+                    }],
+                    "answer_assessments": [{
+                        **assessment,
+                        "correctness": 1,
+                        "citation_entailment": "mixed"
+                    }]
+                }
+            ],
+            "adjudication": {
+                "status": "resolved",
+                "adjudicator_id": "reviewer",
+                "decisions": [],
+                "rationale": "No material disagreement.",
+                "adjudicated_at": "2027-01-02T00:00:00Z"
+            }
+        }]
+    }
+
+
+def test_human_gold_set_loader_and_aggregator(tmp_path):
+    path = tmp_path / "gold.json"
+    path.write_text(json.dumps(_valid_gold_dataset()), encoding="utf-8")
+
+    dataset = load_gold_evaluation_dataset(path)
+    report = evaluate_human_answer_assessments(dataset)
+
+    assert report["case_count"] == 1
+    assert report["answer_assessment_count"] == 2
+    assert report["independently_annotated_case_count"] == 1
+    assert report["mean_human_scores"]["correctness"] == 2.0
+    assert report["mean_human_scores"]["faithfulness"] == 3.0
+    assert report["citation_entailment_counts"]["supports"] == 1
+    assert report["citation_entailment_counts"]["mixed"] == 1
+
+
+def test_human_gold_set_rejects_draft_template(tmp_path):
+    path = tmp_path / "draft.json"
+    dataset = _valid_gold_dataset()
+    dataset["status"] = "annotation_template_not_benchmark"
+    path.write_text(json.dumps(dataset), encoding="utf-8")
+
+    import pytest
+    with pytest.raises(EvaluationDatasetError, match="status 'frozen'"):
+        load_gold_evaluation_dataset(path)
+
+
+def test_human_gold_set_rejects_overlapping_splits(tmp_path):
+    path = tmp_path / "overlap.json"
+    dataset = _valid_gold_dataset()
+    dataset["split_policy"]["test_case_ids"] = ["case-1"]
+    path.write_text(json.dumps(dataset), encoding="utf-8")
+
+    import pytest
+    with pytest.raises(EvaluationDatasetError, match="must not overlap"):
+        load_gold_evaluation_dataset(path)
