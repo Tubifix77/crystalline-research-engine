@@ -127,21 +127,47 @@ def audit_database(database: str) -> Dict[str, Any]:
             total_offset_errors += len(offset_errors)
             total_hash_errors += int(not hash_ok)
 
+        quality_flags = []
+        for document in documents:
+            if document["passage_count"] == 0:
+                quality_flags.append({
+                    "document_id": document["document_id"],
+                    "flag": "no_passages",
+                })
+            for marker in document["boilerplate_markers"]:
+                quality_flags.append({
+                    "document_id": document["document_id"],
+                    "flag": marker["marker"],
+                    "passage": marker["passage"],
+                })
+            lengths = document["passage_length"]
+            if document["passage_count"] >= 10 and lengths["under_80_chars"] / document["passage_count"] > 0.5:
+                quality_flags.append({
+                    "document_id": document["document_id"],
+                    "flag": "high_fraction_of_short_passages",
+                    "under_80_chars": lengths["under_80_chars"],
+                    "passage_count": document["passage_count"],
+                })
+
+        integrity_status = (
+            "PASS" if integrity == "ok" and not foreign_key_errors
+            and not total_offset_errors and not total_hash_errors
+            and documents
+            and all(d["extraction_status"] == "complete" for d in documents)
+            else "REVIEW"
+        )
         return {
             "database": str(Path(database).expanduser().resolve()),
             "integrity_check": integrity,
+            "integrity_status": integrity_status,
+            "quality_flags": quality_flags,
             "foreign_key_errors": foreign_key_errors,
             "document_count": len(documents),
             "total_passages": total_passages,
             "offset_errors": total_offset_errors,
             "source_hash_errors": total_hash_errors,
             "documents": documents,
-            "overall_status": (
-                "PASS" if documents and integrity == "ok" and not foreign_key_errors
-                and not total_offset_errors and not total_hash_errors
-                and all(d["extraction_status"] == "complete" for d in documents)
-                else "REVIEW"
-            ),
+            "overall_status": "REVIEW" if integrity_status != "PASS" or quality_flags else "PASS",
         }
     finally:
         db.close()
@@ -164,7 +190,7 @@ def main(argv=None) -> int:
     print(output)
     if args.json_output:
         Path(args.json_output).expanduser().write_text(output + "\n", encoding="utf-8")
-    return 0 if report["overall_status"] == "PASS" else 1
+    return 0 if report["integrity_status"] == "PASS" else 1
 
 
 if __name__ == "__main__":
