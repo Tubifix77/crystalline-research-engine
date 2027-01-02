@@ -27,6 +27,7 @@ Include both straightforward and difficult cases. Include negative/distractor pa
 
 For every case, record:
 - A stable case ID, question, task type, scope, and intended audience/level.
+- For each system run, the ordered retrieved passage IDs and the passage IDs actually cited in the answer, so retrieval and citation precision/recall can be measured against the human relevance labels.
 - The source corpus snapshot and immutable source identifiers/hashes.
 - The gold evidence spans, exact quotations, and offsets into the frozen extracted text.
 - The propositions/facets a sufficient answer must cover.
@@ -97,7 +98,8 @@ A single annotator can create a useful provisional set, but it must be reported 
 ## Reporting
 
 Report at least:
-- Retrieval: precision@k, recall@k, MRR, hit rate, plus per-task-type results.
+- Retrieval: passage-ID precision, recall, MRR, plus per-task-type and answerability results.
+- Citation selection: passage-ID precision/recall for passages cited in answers, separately from claim-level entailment labels.
 - Evidence identification: recall of grade-2/3 spans and false-positive rate on grade-0/1 spans.
 - Citation entailment: proportion of material answer claims whose cited passages support them, with contradiction and qualification handling reported separately.
 - Answer assessment: correctness, completeness, faithfulness, and uncertainty scores separately, with distributions and case-level failures.
