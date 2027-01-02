@@ -101,7 +101,7 @@ def _html_list_diagnostics(raw: bytes) -> Dict[str, Any]:
         rows.append({
             "ordinal": ordinal,
             "length": len(text),
-            "numeric_only": bool(text) and bool(re.fullmatch(r"[\\d.()\\[\\]-]+", text)),
+            "numeric_only": bool(text) and bool(re.fullmatch(r"[\d.()\[\]-]+", text)),
             "nested_block_tags": nested,
             "text": text,
         })
