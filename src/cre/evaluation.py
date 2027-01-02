@@ -373,10 +373,19 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
         if not isinstance(runs, list) or not runs:
             raise EvaluationDatasetError("case %s requires at least one recorded system_run" % case_id)
         run_ids = set()
+        run_evidence_by_id = {}
         for run in runs:
             if not isinstance(run, dict) or not isinstance(run.get("run_id"), str) or not run["run_id"]:
                 raise EvaluationDatasetError("case %s has an invalid system_run" % case_id)
+            cited_ids = run.get("cited_evidence_ids")
+            if not isinstance(cited_ids, list) or any(
+                not isinstance(value, str) or not value for value in cited_ids
+            ):
+                raise EvaluationDatasetError("case %s has invalid system-run cited_evidence_ids" % case_id)
+            if run["run_id"] in run_ids:
+                raise EvaluationDatasetError("case %s has duplicate system_run ID" % case_id)
             run_ids.add(run["run_id"])
+            run_evidence_by_id[run["run_id"]] = set(cited_ids)
         annotations = case.get("annotations")
         if not isinstance(annotations, list) or not annotations:
             raise EvaluationDatasetError("case %s requires human annotations" % case_id)
@@ -425,6 +434,10 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
                         raise EvaluationDatasetError("case %s has invalid claim cited_evidence_ids" % case_id)
                     if claim_assessment.get("entailment") not in _GOLD_ENTAILMENT:
                         raise EvaluationDatasetError("case %s has invalid claim entailment" % case_id)
+                    if not set(claim_assessment["cited_evidence_ids"]).issubset(
+                        run_evidence_by_id[assessment["run_id"]]
+                    ):
+                        raise EvaluationDatasetError("case %s claim assessment cites evidence absent from its system run" % case_id)
                 for field in _GOLD_SCORE_FIELDS:
                     value = assessment.get(field)
                     if type(value) is not int or value not in (0, 1, 2, 3):
