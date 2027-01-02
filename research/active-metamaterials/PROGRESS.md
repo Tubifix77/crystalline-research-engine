@@ -65,12 +65,13 @@ This is a screening pool, not a claim that every paper is already downloaded or 
 
 ## Initial acquisition order
 
-1. Try the publisher-hosted Nature Communications page for *Mechanical metamaterials and beyond* (not the blocked PMC endpoint).
-2. Acquire the open-access primary kirigami papers: *Diffusive kinks turn kirigami into machines*, *Inverse design of programmable shape-morphing kirigami structures*, and *A unified cut topology...*.
-3. Acquire the open-access soft-actuation reviews: *Bioinspired Stimuli-Responsive Materials for Soft Actuators* and *Advancements in Soft Robotics...*.
-4. Acquire the Heliyon adaptive-structures review and the 2026 roadmap.
-5. Add the hard-magnetic and additive-manufacturing reviews, then selected adjacent information-processing sources.
-6. Keep the 2025 shape-morphing review and other publisher-restricted candidates in the queue; use the browser handoff only where access is legitimate and permitted.
+1. Acquire **The 2026 active metamaterials roadmap** first. Its open-access taxonomy spans mechanical, acoustic, RF and photonic domains and distinguishes active, tuneable, adaptive, reconfigurable and programmable designs. It also explicitly identifies shared engineering bottlenecks in actuation, energy, multi-material design, manufacturing and modelling.
+2. Try the publisher-hosted Nature Communications page for *Mechanical metamaterials and beyond* (not the blocked PMC endpoint).
+3. Acquire the open-access primary kirigami papers: *Diffusive kinks turn kirigami into machines*, *Inverse design of programmable shape-morphing kirigami structures*, and *A unified cut topology...*.
+4. Acquire the open-access soft-actuation reviews: *Bioinspired Stimuli-Responsive Materials for Soft Actuators* and *Advancements in Soft Robotics...*.
+5. Acquire the Heliyon adaptive-structures review.
+6. Add the hard-magnetic and additive-manufacturing reviews, then selected adjacent information-processing sources.
+7. Keep the 2025 shape-morphing review and other publisher-restricted candidates in the queue; use the browser handoff only where access is legitimate and permitted.
 
 Use the acquisition queue to discover and track candidate metadata. A candidate's OpenAlex record is not proof of identity or access. After manual download, CRE records the file association as user-asserted. Verify DOI/title/authors against the paper itself before treating the association as confirmed.
 
