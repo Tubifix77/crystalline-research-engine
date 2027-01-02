@@ -369,6 +369,17 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
             if item["evidence_id"] in evidence_ids:
                 raise EvaluationDatasetError("case %s has duplicate evidence_id" % case_id)
             evidence_ids.add(item["evidence_id"])
+        has_relevant_gold_evidence = any(
+            item["relevance_grade"] >= 2 for item in evidence
+        )
+        if case["answerability"] == "unanswerable" and has_relevant_gold_evidence:
+            raise EvaluationDatasetError(
+                "case %s is unanswerable but includes directly relevant gold evidence" % case_id
+            )
+        if case["answerability"] != "unanswerable" and not has_relevant_gold_evidence:
+            raise EvaluationDatasetError(
+                "case %s is answerable/partially answerable but has no directly relevant gold evidence" % case_id
+            )
         runs = case.get("system_runs")
         if not isinstance(runs, list) or not runs:
             raise EvaluationDatasetError("case %s requires at least one recorded system_run" % case_id)
@@ -653,7 +664,7 @@ def evaluate_gold_run_metrics(dataset: dict) -> dict:
         })
     return {
         "case_run_count": len(reports),
-        "answerable_case_run_count": len(answerable_reports),
+        "case_run_count_with_relevant_gold_evidence": len(answerable_reports),
         "macro_retrieval_precision": average(answerable_reports, "retrieval_precision"),
         "macro_retrieval_recall": average(answerable_reports, "retrieval_recall"),
         "macro_mean_reciprocal_rank": average(answerable_reports, "mean_reciprocal_rank"),
