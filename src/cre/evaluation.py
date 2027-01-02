@@ -1,7 +1,10 @@
 """Evaluation metrics for retrieval, citation integrity, and synthesis traceability."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
+import sqlite3
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
@@ -290,6 +293,12 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
     test = split_policy.get("test_case_ids", [])
     if not isinstance(development, list) or not isinstance(test, list):
         raise EvaluationDatasetError("split case IDs must be arrays")
+    if (
+        any(not isinstance(value, str) or not value for value in development + test)
+        or len(development) != len(set(development))
+        or len(test) != len(set(test))
+    ):
+        raise EvaluationDatasetError("split case IDs must be unique non-empty strings")
     if set(development).intersection(test):
         raise EvaluationDatasetError("development and test splits must not overlap")
     cases = dataset.get("cases")
@@ -317,8 +326,13 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
                 for key in ("source_uri", "document_id", "source_sha256", "extracted_text_sha256")
             ):
                 raise EvaluationDatasetError("case %s has incomplete source provenance" % case_id)
-            if len(document["source_sha256"]) != 64 or len(document["extracted_text_sha256"]) != 64:
-                raise EvaluationDatasetError("case %s source hashes must be SHA-256 hex digests" % case_id)
+            if (
+                not re.fullmatch(r"[0-9a-f]{64}", document["source_sha256"])
+                or not re.fullmatch(r"[0-9a-f]{64}", document["extracted_text_sha256"])
+                or not isinstance(document.get("extraction_version"), str)
+                or not document["extraction_version"]
+            ):
+                raise EvaluationDatasetError("case %s source hashes/version are invalid" % case_id)
             document_ids.add(document["document_id"])
         evidence = case.get("gold_evidence")
         if not isinstance(evidence, list):
@@ -392,6 +406,113 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
     if set(case_ids) != set(development).union(test):
         raise EvaluationDatasetError("every case must appear in exactly one development or test split")
     return dataset
+
+
+def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
+    """Verify frozen gold-source hashes, extraction versions, passages, and exact offsets."""
+    path = Path(database).expanduser().resolve()
+    if not path.is_file():
+        raise EvaluationDatasetError("gold-set workspace does not exist: %s" % path)
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    manifest = {}
+    extraction_cache = {}
+    checked_evidence = 0
+    try:
+        for case in dataset["cases"]:
+            for document in case["source_documents"]:
+                document_id = document["document_id"]
+                source_uri = document["source_uri"]
+                source = db.execute(
+                    "SELECT content_sha256, original_content FROM documents WHERE document_id = ?",
+                    (document_id,),
+                ).fetchone()
+                if source is None:
+                    raise EvaluationDatasetError("source document not found in workspace: %s" % document_id)
+                actual_source_hash = hashlib.sha256(source["original_content"]).hexdigest()
+                if actual_source_hash != document["source_sha256"] or source["content_sha256"] != actual_source_hash:
+                    raise EvaluationDatasetError("source-byte hash mismatch for document %s" % document_id)
+                location = db.execute(
+                    "SELECT 1 FROM source_locations WHERE document_id = ? AND source_uri = ?",
+                    (document_id, source_uri),
+                ).fetchone()
+                if location is None:
+                    raise EvaluationDatasetError("source URI is not recorded for document %s" % document_id)
+                key = (document_id, document["extraction_version"])
+                if key not in extraction_cache:
+                    extraction = db.execute("""
+                        SELECT extraction_id, extracted_text, extractor_version, extraction_status
+                        FROM document_extractions
+                        WHERE document_id = ? AND extractor_version = ?
+                        ORDER BY rowid DESC LIMIT 1
+                    """, key).fetchone()
+                    if extraction is None or extraction["extraction_status"] != "complete":
+                        raise EvaluationDatasetError(
+                            "completed extraction version not found for document %s" % document_id
+                        )
+                    actual_text_hash = hashlib.sha256(
+                        extraction["extracted_text"].encode("utf-8")
+                    ).hexdigest()
+                    extraction_cache[key] = {
+                        "extraction_id": extraction["extraction_id"],
+                        "text": extraction["extracted_text"],
+                        "text_hash": actual_text_hash,
+                    }
+                extraction_info = extraction_cache[key]
+                if extraction_info["text_hash"] != document["extracted_text_sha256"]:
+                    raise EvaluationDatasetError("extracted-text hash mismatch for document %s" % document_id)
+                manifest[(document_id, source_uri)] = {
+                    "document_id": document_id,
+                    "source_uri": source_uri,
+                    "source_sha256": actual_source_hash,
+                    "extracted_text_sha256": extraction_info["text_hash"],
+                    "extraction_version": document["extraction_version"],
+                }
+
+            for evidence in case["gold_evidence"]:
+                document = next(
+                    item for item in case["source_documents"]
+                    if item["document_id"] == evidence["document_id"]
+                    and item["source_uri"] == evidence["source_uri"]
+                )
+                extraction_info = extraction_cache[
+                    (document["document_id"], document["extraction_version"])
+                ]
+                text = extraction_info["text"]
+                start, end = evidence["char_start"], evidence["char_end"]
+                if end > len(text) or text[start:end] != evidence["exact_quote"]:
+                    raise EvaluationDatasetError(
+                        "gold quote/offset mismatch for evidence %s" % evidence["evidence_id"]
+                    )
+                passage = db.execute("""
+                    SELECT char_start, char_end FROM passages
+                    WHERE span_id = ? AND extraction_id = ?
+                """, (evidence["passage_id"], extraction_info["extraction_id"])).fetchone()
+                if passage is None:
+                    raise EvaluationDatasetError(
+                        "gold passage does not belong to the frozen extraction: %s" % evidence["passage_id"]
+                    )
+                if start < passage["char_start"] or end > passage["char_end"]:
+                    raise EvaluationDatasetError(
+                        "gold quote offsets fall outside passage %s" % evidence["passage_id"]
+                    )
+                checked_evidence += 1
+        manifest_rows = [manifest[key] for key in sorted(manifest)]
+        manifest_bytes = json.dumps(
+            manifest_rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        manifest_hash = hashlib.sha256(manifest_bytes).hexdigest()
+        expected_manifest_hash = dataset["corpus_snapshot"]["source_manifest_sha256"]
+        if manifest_hash != expected_manifest_hash:
+            raise EvaluationDatasetError("corpus source-manifest hash mismatch")
+        return {
+            "status": "PASS",
+            "source_document_count": len(manifest),
+            "evidence_span_count": checked_evidence,
+            "source_manifest_sha256": manifest_hash,
+        }
+    finally:
+        db.close()
 
 
 def evaluate_human_answer_assessments(dataset: dict) -> dict:
