@@ -14,8 +14,8 @@ This is an exploratory literature-mapping exercise. A connection is not novel me
 
 | Source | Role | Current status |
 |---|---|---|
-| [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested from Frontiers HTML with extractor v4; re-ingestion with extractor v6 is pending passage-boundary validation |
-| [Tunable, reconfigurable, and programmable acoustic metasurfaces: A review](https://doi.org/10.3389/fmats.2023.1132585) | Adjacent wave-control field; active and reconfigurable acoustic mechanisms | Ingested from Frontiers HTML with extractor v4 |
+| [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested with extractor v4; separate extractor v6 validation completed but did not improve passage fragmentation |
+| [Tunable, reconfigurable, and programmable acoustic metasurfaces: A review](https://doi.org/10.3389/fmats.2023.1132585) | Adjacent wave-control field; active and reconfigurable acoustic mechanisms | Ingested with extractor v4; separate extractor v6 validation completed but did not improve passage fragmentation |
 
 The earlier Frontiers v3 extractions are superseded by v4; the separate PMC v3 full-page capture is retained for review, while the PMC v4 challenge is excluded. A targeted HTML passage-boundary improvement is now extractor v6: layout-only div/section/article wrappers no longer create passage boundaries. Re-ingest the two Frontiers sources with extractor v6 into a separate test database first, inspect passage-length distributions and samples, then use only accepted v6 extractions. Do not run claim extraction against the Frontiers v3/v4 passages until v6 is evaluated.
 
@@ -105,8 +105,19 @@ Do not run extraction across the entire corpus in one long workflow. First accep
 For every apparent connection, CRE's synthesis must distinguish demonstrated results, numerical/theoretical proposals, analogies, and speculation. The output should identify counter-evidence, untested assumptions, prior art, and a concrete experiment.
 
 
-## HTML passage-boundary improvement (in progress)
+## HTML passage quality investigation
 
-The first audit showed that publisher HTML had excessive short spans (median 14 characters). The extractor was creating paragraph boundaries for layout containers (div, section, and article) as well as actual text blocks. Extractor v6 removes those layout-only boundaries while retaining paragraph, heading, list-item, table-row and blockquote boundaries. Regression coverage verifies that nested publisher layout wrappers do not split paragraphs.
+The first audit found excessive short passages in both Frontiers reviews (median 14 characters). Extractor v6 removed layout-only div/section/article boundaries, but a separate validation run showed no meaningful improvement:
 
-This is a focused extraction change, not a full HTML layout reconstruction. The existing v3/v4 extraction records remain immutable. Re-ingest both Frontiers sources into a separate validation database, run the repository checks, and compare passage counts/lengths and samples before deciding whether v6 is acceptable. Do not overwrite or delete historical records.
+- Mechanical review: v4 had 1,261 passages (median 14 chars; 877 under 80 chars); v6 had 1,277 (median 14; 893 under 80).
+- Acoustic review: v4 had 600 passages (median 14 chars; 461 under 80); v6 had 597 (median 14; 458 under 80).
+
+Therefore v6 is not accepted as a passage-quality improvement. Do not run claim extraction on the fragmented Frontiers passages yet. Existing v3/v4 records and the separate v6 validation database remain preserved.
+
+The next diagnostic step is read-only: the corpus audit now reports raw HTML tag frequencies and up to 20 shortest passages for each HTML source. Run:
+
+```powershell
+.\scripts\run_research_checks.ps1 -DiagnoseFrontiers
+```
+
+This reuses the existing `frontiers_v6_validation.sqlite3` and writes `frontiers_html_diagnostics.json`; it does not re-ingest, alter, or delete source data. Use the tag counts and short-passage examples to identify whether the fragmentation comes from real short paragraphs, list/table structures, or another markup pattern before changing extraction logic again.
