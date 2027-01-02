@@ -405,6 +405,26 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
                     raise EvaluationDatasetError("case %s assessment references unknown run_id" % case_id)
                 if assessment.get("citation_entailment") not in _GOLD_ENTAILMENT:
                     raise EvaluationDatasetError("case %s has invalid citation_entailment" % case_id)
+                claim_assessments = assessment.get("claim_assessments")
+                if not isinstance(claim_assessments, list) or not claim_assessments:
+                    raise EvaluationDatasetError("case %s requires claim-level citation assessments" % case_id)
+                assessed_claim_ids = set()
+                for claim_assessment in claim_assessments:
+                    if not isinstance(claim_assessment, dict) or not all(
+                        isinstance(claim_assessment.get(key), str) and claim_assessment[key]
+                        for key in ("answer_claim_id", "claim_text")
+                    ):
+                        raise EvaluationDatasetError("case %s has an incomplete claim assessment" % case_id)
+                    if claim_assessment["answer_claim_id"] in assessed_claim_ids:
+                        raise EvaluationDatasetError("case %s has duplicate answer_claim_id" % case_id)
+                    assessed_claim_ids.add(claim_assessment["answer_claim_id"])
+                    if not isinstance(claim_assessment.get("cited_evidence_ids"), list) or any(
+                        not isinstance(value, str) or not value
+                        for value in claim_assessment["cited_evidence_ids"]
+                    ):
+                        raise EvaluationDatasetError("case %s has invalid claim cited_evidence_ids" % case_id)
+                    if claim_assessment.get("entailment") not in _GOLD_ENTAILMENT:
+                        raise EvaluationDatasetError("case %s has invalid claim entailment" % case_id)
                 for field in _GOLD_SCORE_FIELDS:
                     value = assessment.get(field)
                     if type(value) is not int or value not in (0, 1, 2, 3):
@@ -538,6 +558,8 @@ def evaluate_human_answer_assessments(dataset: dict) -> dict:
     """Aggregate human answer ratings without treating them as model-generated truth."""
     scores = {field: [] for field in _GOLD_SCORE_FIELDS}
     entailment_counts = {label: 0 for label in sorted(_GOLD_ENTAILMENT)}
+    claim_entailment_counts = {label: 0 for label in sorted(_GOLD_ENTAILMENT)}
+    claim_assessment_count = 0
     per_case = []
     grouped = {}
     assessment_count = 0
@@ -556,6 +578,9 @@ def evaluate_human_answer_assessments(dataset: dict) -> dict:
                 assessment_count += 1
                 case_assessments += 1
                 entailment_counts[assessment["citation_entailment"]] += 1
+                for claim_assessment in assessment["claim_assessments"]:
+                    claim_assessment_count += 1
+                    claim_entailment_counts[claim_assessment["entailment"]] += 1
                 for field in _GOLD_SCORE_FIELDS:
                     value = assessment[field]
                     scores[field].append(value)
@@ -601,6 +626,8 @@ def evaluate_human_answer_assessments(dataset: dict) -> dict:
         "unresolved_adjudication_case_count": unresolved_cases,
         "mean_human_scores": overall,
         "citation_entailment_counts": entailment_counts,
+        "claim_assessment_count": claim_assessment_count,
+        "claim_citation_entailment_counts": claim_entailment_counts,
         "by_task_and_answerability": by_group,
         "cases": per_case,
         "interpretation": "Human annotation aggregates, not an automated proof of answer quality. Report annotator agreement and adjudication separately.",
