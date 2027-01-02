@@ -331,6 +331,8 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
                 or not re.fullmatch(r"[0-9a-f]{64}", document["extracted_text_sha256"])
                 or not isinstance(document.get("extraction_version"), str)
                 or not document["extraction_version"]
+                or not isinstance(document.get("extraction_method"), str)
+                or not document["extraction_method"]
             ):
                 raise EvaluationDatasetError("case %s source hashes/version are invalid" % case_id)
             document_ids.add(document["document_id"])
@@ -442,12 +444,12 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
                 ).fetchone()
                 if location is None:
                     raise EvaluationDatasetError("source URI is not recorded for document %s" % document_id)
-                key = (document_id, document["extraction_version"])
+                key = (document_id, document["extraction_version"], document["extraction_method"])
                 if key not in extraction_cache:
                     extraction = db.execute("""
                         SELECT extraction_id, extracted_text, extractor_version, extraction_status
                         FROM document_extractions
-                        WHERE document_id = ? AND extractor_version = ?
+                        WHERE document_id = ? AND extractor_version = ? AND extraction_method = ?
                         ORDER BY rowid DESC LIMIT 1
                     """, key).fetchone()
                     if extraction is None or extraction["extraction_status"] != "complete":
@@ -471,6 +473,7 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
                     "source_sha256": actual_source_hash,
                     "extracted_text_sha256": extraction_info["text_hash"],
                     "extraction_version": document["extraction_version"],
+                    "extraction_method": document["extraction_method"],
                 }
 
             for evidence in case["gold_evidence"]:
@@ -480,7 +483,7 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
                     and item["source_uri"] == evidence["source_uri"]
                 )
                 extraction_info = extraction_cache[
-                    (document["document_id"], document["extraction_version"])
+                    (document["document_id"], document["extraction_version"], document["extraction_method"])
                 ]
                 text = extraction_info["text"]
                 start, end = evidence["char_start"], evidence["char_end"]
