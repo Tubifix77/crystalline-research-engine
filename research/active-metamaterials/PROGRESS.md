@@ -121,3 +121,12 @@ The next diagnostic step is read-only: the corpus audit now reports raw HTML tag
 ```
 
 This reuses the existing `frontiers_v6_validation.sqlite3` and writes `frontiers_html_diagnostics.json`; it does not re-ingest, alter, or delete source data. Use the tag counts and short-passage examples to identify whether the fragmentation comes from real short paragraphs, list/table structures, or another markup pattern before changing extraction logic again.
+
+
+### Follow-up diagnostics (2027-01-02)
+
+The local check run after the v6 diagnostics change completed with 188 tests passing (one upstream PyMuPDF deprecation warning). The original workspace audit reported SQLite integrity PASS, no foreign-key/offset/source-hash errors, six documents, and 4,997 passages. Overall quality remains REVIEW because of challenge-page and short-passage flags; do not treat integrity PASS as extraction-quality PASS.
+
+The raw HTML counters show the two Frontiers pages are list-heavy (mechanical review: 1,052 `li`, 744 `p`; acoustic review: 641 `li`, 331 `p`). The shortest extracted samples include isolated numeric labels and tiny reference/UI labels. This makes nested list/paragraph markup and reference-page content plausible contributors, but does not yet prove which pattern creates the fragments.
+
+The latest branch adds read-only per-list diagnostics: list-item text lengths, numeric-only items, nested block-tag counts, and representative short list items. Re-run `-DiagnoseFrontiers` after pulling the latest branch and inspect `html_list_structure` in the output before changing passage-boundary behavior. No further HTML extraction change is accepted yet.
