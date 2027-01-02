@@ -17,7 +17,7 @@ This is an exploratory literature-mapping exercise. A connection is not novel me
 | [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested with extractor v4; separate extractor v6 validation completed but did not improve passage fragmentation |
 | [Tunable, reconfigurable, and programmable acoustic metasurfaces: A review](https://doi.org/10.3389/fmats.2023.1132585) | Adjacent wave-control field; active and reconfigurable acoustic mechanisms | Ingested with extractor v4; separate extractor v6 validation completed but did not improve passage fragmentation |
 
-The earlier Frontiers v3 extractions are superseded by v4; the separate PMC v3 full-page capture is retained for review, while the PMC v4 challenge is excluded. A targeted HTML passage-boundary improvement is now extractor v6: layout-only div/section/article wrappers no longer create passage boundaries. Re-ingest the two Frontiers sources with extractor v6 into a separate test database first, inspect passage-length distributions and samples, then use only accepted v6 extractions. Do not run claim extraction against the Frontiers v3/v4 passages until v6 is evaluated.
+The earlier Frontiers v3 extractions are superseded by v4; the separate PMC v3 full-page capture is retained for review, while the PMC v4 challenge is excluded. Extractor v6 changed HTML passage boundaries so layout-only div/section/article wrappers no longer create passage boundaries. A separate v6 validation database showed no meaningful quality improvement, so v6 is not accepted as a better extraction. The main workspace retains the v4 Frontiers records. Do not promote v6 or run claim extraction on the fragmented Frontiers v3/v4/v6 passages until the list/reference diagnostics identify a defensible correction.
 
 ### Source acquired separately, not yet in the main experiment workspace
 
@@ -90,7 +90,7 @@ The report is written to `research_corpus_audit.json` beside the database. Revie
 - `offset_errors` must be empty.
 - No CAPTCHA/challenge page may be used for claim extraction.
 - Review passage-length distribution and the representative samples for each HTML source. Short passages are a diagnostic, not automatically an ingestion failure.
-- Confirm that the latest extraction is v6 for the two Frontiers reviews in the main experiment workspace. The separately acquired Wiley PDF in acquisition_test.sqlite3 was checked with v5; its practical extraction baseline was accepted.
+- The main experiment workspace currently retains v4 for the two Frontiers reviews; v6 is only in the separate validation database and is not accepted. Do not re-ingest or promote v6 until the diagnostics justify a quality improvement. The separately acquired Wiley PDF in acquisition_test.sqlite3 was checked with v5; its practical extraction baseline was accepted.
 
 Do not run extraction across the entire corpus in one long workflow. First accept each source's extraction, then extract in small batches with bounded request timeouts and retain each run ID for safe resumption.
 
