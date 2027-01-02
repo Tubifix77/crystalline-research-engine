@@ -2,7 +2,7 @@ import hashlib
 import json
 import sqlite3
 
-from cre.corpus_audit import audit_database
+from cre.corpus_audit import audit_database, _html_list_diagnostics
 
 
 def make_database(path, *, raw=b"immutable source bytes", media_type="application/pdf"):
@@ -142,3 +142,23 @@ def test_audit_reports_html_tag_counts_and_short_passages(tmp_path):
     assert document["short_passage_samples"][0]["length"] == len(
         "A substantive research passage about active mechanical metamaterials."
     )
+
+
+
+def test_html_list_diagnostics_identifies_nested_blocks_and_numeric_items():
+    raw = b"""
+    <ol>
+      <li><p>1</p><p>First numbered item with enough descriptive text.</p></li>
+      <li><p>2</p><p>Second numbered item.</p></li>
+    </ol>
+    <ul><li>tiny</li></ul>
+    """
+
+    report = _html_list_diagnostics(raw)
+
+    assert report["list_item_count"] == 3
+    assert report["short_list_item_count"] == 3
+    assert report["numeric_only_count"] == 0
+    assert report["items_with_nested_blocks"] == 2
+    assert report["nested_block_tag_counts"] == {"p": 4}
+    assert report["short_item_samples"][0]["text"] == "tiny"
