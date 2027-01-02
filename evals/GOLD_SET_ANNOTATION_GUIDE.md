@@ -82,7 +82,7 @@ Annotators must be able to mark `not_assessable` and explain why. Do not silentl
 
 ## Annotation workflow and quality control
 
-1. Freeze the source corpus, extraction version, and question wording before annotation. Record SHA-256 hashes for source bytes and extracted text.
+1. Freeze the source corpus, extraction version, and question wording before annotation. Record SHA-256 hashes for source bytes and extracted text. The CLI must verify these hashes against the read-only SQLite workspace, as well as each quote's offsets and passage membership, before accepting the benchmark.
 2. Prepare a short calibration batch and discuss the rubric. Update the guide before production annotation; version every change.
 3. Have two annotators independently label every case where feasible. If resources are limited, independently double-annotate at least 20–25% of cases, including all difficult/negative cases.
 4. Keep annotators blind to system identity and model configuration when assessing answers, where practical.
@@ -106,6 +106,10 @@ Report at least:
 - Reproducibility: dataset version/hash, corpus snapshot, commit, model/prompt/configuration, and run identifiers.
 
 Always publish per-case failures and representative examples alongside aggregate metrics. State the benchmark's domain and limitations. Do not generalize a narrow domain-specific set to all research domains.
+
+## Frozen source manifest
+
+The manifest is the unique set of `(document_id, source_uri)` entries used by all cases. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, and `extraction_version`. Sort entries by `(document_id, source_uri)`, serialize as UTF-8 JSON with `ensure_ascii=False`, `sort_keys=True`, and separators `(',', ':')`, then record the SHA-256 digest in `corpus_snapshot.source_manifest_sha256`. The `evaluate-gold` command requires `--workspace PATH` and verifies the manifest against that workspace in read-only mode.
 
 ## Acceptance criteria for Step 5 evaluation
 
