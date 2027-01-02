@@ -96,7 +96,7 @@ def test_audit_flags_browser_challenge_text_without_modifying_database(tmp_path)
     make_database(database)
     with sqlite3.connect(database) as db:
         db.execute("UPDATE document_extractions SET extracted_text = 'Checking your browser'")
-        db.execute("UPDATE passages SET text = 'Checking your browser', char_start = 0, char_end = 22")
+        db.execute("UPDATE passages SET text = 'Checking your browser', char_start = 0, char_end = 21")
 
     report = audit_database(str(database))
 
