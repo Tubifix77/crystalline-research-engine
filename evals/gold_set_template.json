@@ -30,7 +30,8 @@
           "document_id": "",
           "source_sha256": "",
           "extracted_text_sha256": "",
-          "extraction_version": ""
+          "extraction_version": "",
+          "extraction_method": ""
         }
       ],
       "gold_evidence": [
