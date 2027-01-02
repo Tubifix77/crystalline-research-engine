@@ -1,6 +1,7 @@
 param(
     [string]$Database = (Join-Path $env:USERPROFILE "Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3"),
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$ValidateFrontiers
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,6 +28,28 @@ try {
     & py -m cre.corpus_audit --db $Database --json-output $ReportPath
     if ($LASTEXITCODE -ne 0) {
         throw "Corpus audit reported a problem (exit code $LASTEXITCODE)"
+    }
+
+
+    if ($ValidateFrontiers) {
+        $ValidationDB = Join-Path (Split-Path -Parent $Database) "frontiers_v6_validation.sqlite3"
+        $ValidationReport = Join-Path (Split-Path -Parent $Database) "frontiers_v6_validation.json"
+        Write-Host ""
+        Write-Host "=== Re-ingest Frontiers sources with extractor v6 (separate validation DB) ===" -ForegroundColor Cyan
+        & py -m cre.research_cli --db $ValidationDB ingest `
+            "https://www.frontiersin.org/journals/materials/articles/10.3389/fmats.2024.1361408/full" `
+            "https://www.frontiersin.org/journals/materials/articles/10.3389/fmats.2023.1132585/full"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Frontiers validation ingestion failed with exit code $LASTEXITCODE"
+        }
+
+        Write-Host ""
+        Write-Host "=== Frontiers v6 extraction audit ===" -ForegroundColor Cyan
+        & py -m cre.corpus_audit --db $ValidationDB --json-output $ValidationReport
+        if ($LASTEXITCODE -ne 0) {
+            throw "Frontiers v6 integrity audit failed with exit code $LASTEXITCODE"
+        }
+        Write-Host "Frontiers validation report saved to: $ValidationReport" -ForegroundColor Green
     }
 
     Write-Host ""
