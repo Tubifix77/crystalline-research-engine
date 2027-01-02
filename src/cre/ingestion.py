@@ -407,7 +407,7 @@ def ingest_bytes(raw: bytes, source_uri: str, filename: Optional[str] = None,
             raise
         except ImportError as error:
             raise IngestionError(
-                'PDF support requires the optional dependency: pip install ".[pdf]"'
+                "PDF support requires PyMuPDF; reinstall project dependencies with pip install -e ."
             ) from error
         except Exception as error:
             raise IngestionError("could not extract PDF: %s" % error) from error
