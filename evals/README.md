@@ -93,9 +93,12 @@ The gold set must contain real source documents, immutable source and extracted-
 Once a completed dataset has `"status": "frozen"`, run the human-score summary without an LLM or database:
 
 ~~~bash
-py -m cre.research_cli evaluate-gold --dataset evals/research_gold.json
+py -m cre.research_cli evaluate-gold --dataset evals/research_gold.json --workspace PATH_TO_FROZEN_WORKSPACE.sqlite3
 ~~~
 
 This command validates the frozen dataset structure and summarizes human correctness, completeness, faithfulness, uncertainty-calibration, and citation-entailment assessments overall and by task type/answerability. It does not calculate inter-annotator agreement; that must be reported separately from the preserved independent annotations. It also does not replace retrieval/evidence matching or the existing synthesis traceability checks.
 
 Do not freeze a dataset until the source snapshot and test split are stable. Keep the held-out test cases out of prompt/model tuning. A one-annotator dataset is provisional and must be described as such; independent review and adjudication are required for stronger claims.
+
+
+The canonical source-manifest hash is SHA-256 over UTF-8 JSON for the unique source-document entries, sorted by `(document_id, source_uri)`, serialized with `ensure_ascii=False`, `sort_keys=True`, and separators `(",", ":")`. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, and `extraction_version`.
