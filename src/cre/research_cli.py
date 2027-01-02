@@ -128,6 +128,7 @@ def _parser():
         "evaluate-gold", help="validate and summarize a frozen human-annotated gold set"
     )
     evaluate_gold.add_argument("--dataset", required=True, help="frozen human-annotated gold-set JSON")
+    evaluate_gold.add_argument("--workspace", required=True, help="SQLite workspace containing the frozen source documents")
 
     workflow = commands.add_parser(
         "workflow",
@@ -158,7 +159,9 @@ def main(argv=None) -> int:
     if args.command == "evaluate-gold":
         try:
             dataset = load_gold_evaluation_dataset(args.dataset)
+            provenance = validate_gold_source_provenance(dataset, args.workspace)
             result = evaluate_human_answer_assessments(dataset)
+            result["provenance_validation"] = provenance
         except Exception as error:
             print(json.dumps({
                 "error": type(error).__name__,
