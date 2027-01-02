@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "dataset_id": "cre-research-gold-set",
+  "dataset_version": "0.1.0-draft",
+  "status": "annotation_template_not_benchmark",
+  "annotation_guide": "GOLD_SET_ANNOTATION_GUIDE.md",
+  "corpus_snapshot": {
+    "snapshot_id": "",
+    "frozen_at": "",
+    "source_manifest_sha256": "",
+    "extraction_version": "",
+    "notes": ""
+  },
+  "split_policy": {
+    "development_case_ids": [],
+    "test_case_ids": [],
+    "frozen_at": "",
+    "leakage_review": ""
+  },
+  "cases": [
+    {
+      "case_id": "REPLACE_WITH_STABLE_ID",
+      "question": "",
+      "task_type": "single_source|multi_source_synthesis|contradiction|method_or_limitation|cross_disciplinary|evidence_gap",
+      "scope": "",
+      "answerability": "answerable|partially_answerable|unanswerable",
+      "source_documents": [
+        {
+          "source_uri": "",
+          "document_id": "",
+          "source_sha256": "",
+          "extracted_text_sha256": "",
+          "extraction_version": ""
+        }
+      ],
+      "gold_evidence": [
+        {
+          "evidence_id": "",
+          "source_uri": "",
+          "document_id": "",
+          "passage_id": "",
+          "char_start": 0,
+          "char_end": 0,
+          "exact_quote": "",
+          "relevance_grade": 3,
+          "proposition": "",
+          "relationship": "supports|contradicts|qualifies|mentions|insufficient",
+          "evidence_role": "result|method|definition|assumption|limitation|prior_work|other",
+          "source_quality_notes": ""
+        }
+      ],
+      "required_answer_facets": [],
+      "material_qualifications": [],
+      "known_contradictions": [],
+      "known_gaps": [],
+      "system_runs": [
+        {
+          "run_id": "",
+          "commit": "",
+          "model_provider": "",
+          "model": "",
+          "model_version": "",
+          "prompt_version": "",
+          "embedding_model": "",
+          "retrieval_config": {},
+          "answer": "",
+          "cited_evidence_ids": []
+        }
+      ],
+      "annotations": [
+        {
+          "annotator_id": "",
+          "annotation_version": "1.0",
+          "blind_to_system": true,
+          "evidence_labels": [
+            {
+              "evidence_id": "",
+              "relevance_grade": 3,
+              "proposition": "",
+              "relationship": "supports|contradicts|qualifies|mentions|insufficient",
+              "rationale": ""
+            }
+          ],
+          "answer_assessments": [
+            {
+              "run_id": "",
+              "correctness": 0,
+              "completeness": 0,
+              "faithfulness": 0,
+              "uncertainty_calibration": 0,
+              "citation_entailment": "supports|mixed|contradicts|not_established|not_assessable",
+              "rationale": "",
+              "not_assessable_reason": ""
+            }
+          ],
+          "annotated_at": ""
+        }
+      ],
+      "adjudication": {
+        "status": "not_started|resolved|unresolved",
+        "adjudicator_id": "",
+        "decisions": [],
+        "rationale": "",
+        "adjudicated_at": ""
+      }
+    }
+  ]
+}
