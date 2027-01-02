@@ -53,6 +53,21 @@ def test_html_extraction_omits_script_and_style_content_and_reads_title():
     assert ".x" not in document.extracted_text
 
 
+def test_html_layout_containers_do_not_split_paragraphs():
+    raw = b"""<html><body><article><section><div class="layout">
+      <div class="column"><p>Active mechanical metamaterials use tunable
+      unit cells to control stiffness.</p></div>
+      <div class="column"><p>Thermal actuation changes the buckling response.</p></div>
+    </div></section></article></body></html>"""
+    document = ingest_bytes(raw, "file:///layout.html", filename="layout.html")
+
+    assert [span.text for span in document.spans] == [
+        "Active mechanical metamaterials use tunable\\n      unit cells to control stiffness.",
+        "Thermal actuation changes the buckling response.",
+    ]
+    assert document.extractor_version == "6"
+
+
 def test_html_extraction_omits_semantic_and_class_marked_boilerplate():
     raw = b"""<html><body>
     <header><p>Skip to main content</p></header>
@@ -186,7 +201,7 @@ def test_new_extractor_version_preserves_prior_passage_set(tmp_path, monkeypatch
     store = SQLiteSourceStore(str(tmp_path / "versions.sqlite3"))
     first_extraction = store.save(first, raw)
 
-    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "6")
+    monkeypatch.setattr(ingestion, "EXTRACTOR_VERSION", "7")
     second = ingest_bytes(raw, "file:///paper.txt", filename="paper.txt")
     second_extraction = store.save(second, raw)
 
