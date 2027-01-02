@@ -30,7 +30,8 @@ try {
 
     Write-Host ""
     Write-Host "Audit report saved to: $ReportPath" -ForegroundColor Green
-    Write-Host "All requested checks passed." -ForegroundColor Green
+    Write-Host "Automated tests and database integrity checks passed." -ForegroundColor Green
+    Write-Host "Review overall_status and quality_flags in the audit report before model extraction." -ForegroundColor Yellow
 }
 finally {
     Pop-Location
