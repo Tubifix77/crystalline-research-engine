@@ -254,6 +254,13 @@ def _valid_gold_dataset():
         "faithfulness": 3,
         "uncertainty_calibration": 2,
         "citation_entailment": "supports",
+        "claim_assessments": [{
+            "answer_claim_id": "claim-1",
+            "claim_text": "The source reports abc.",
+            "cited_evidence_ids": ["gold-e1"],
+            "entailment": "supports",
+            "rationale": "The citation directly supports the claim."
+        }],
         "rationale": "The answer is supported by the frozen source."
     }
     return {
@@ -335,7 +342,14 @@ def _valid_gold_dataset():
                     "answer_assessments": [{
                         **assessment,
                         "correctness": 1,
-                        "citation_entailment": "mixed"
+                        "citation_entailment": "mixed",
+                        "claim_assessments": [{
+                            "answer_claim_id": "claim-1",
+                            "claim_text": "The source reports abc.",
+                            "cited_evidence_ids": ["gold-e1"],
+                            "entailment": "mixed",
+                            "rationale": "The cited evidence is incomplete."
+                        }]
                     }]
                 }
             ],
@@ -364,6 +378,9 @@ def test_human_gold_set_loader_and_aggregator(tmp_path):
     assert report["mean_human_scores"]["faithfulness"] == 3.0
     assert report["citation_entailment_counts"]["supports"] == 1
     assert report["citation_entailment_counts"]["mixed"] == 1
+    assert report["claim_assessment_count"] == 2
+    assert report["claim_citation_entailment_counts"]["supports"] == 1
+    assert report["claim_citation_entailment_counts"]["mixed"] == 1
 
 
 def test_human_gold_set_rejects_draft_template(tmp_path):
