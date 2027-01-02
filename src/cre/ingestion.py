@@ -23,7 +23,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import re
 
 
-EXTRACTOR_VERSION = "5"
+EXTRACTOR_VERSION = "6"
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".html", ".htm", ".pdf"}
 
 
@@ -65,8 +65,11 @@ class IngestionError(ValueError):
 
 
 class _HTMLTextExtractor(HTMLParser):
-    BLOCK_TAGS = {"p", "div", "section", "article", "h1", "h2", "h3", "h4",
-                  "h5", "h6", "li", "tr", "blockquote", "br"}
+    # Treat actual text blocks as passage boundaries. Layout containers such as
+    # div/section/article are frequently nested around inline fragments in
+    # publisher HTML; treating them as paragraphs creates hundreds of tiny spans.
+    BLOCK_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6",
+                  "li", "tr", "blockquote", "br"}
     IGNORED_TAGS = {
         "script", "style", "noscript", "svg", "nav", "header", "footer",
         "aside", "form", "button", "dialog",
