@@ -102,3 +102,16 @@ Do not freeze a dataset until the source snapshot and test split are stable. Kee
 
 
 The canonical source-manifest hash is SHA-256 over UTF-8 JSON for the unique source-document entries, sorted by `(document_id, source_uri)`, serialized with `ensure_ascii=False`, `sort_keys=True`, and separators `(",", ":")`. Each entry contains `document_id`, `source_uri`, `source_sha256`, `extracted_text_sha256`, `extraction_version`, and `extraction_method`.
+
+
+## Export a real corpus for annotation
+
+Before drafting questions or labels, export a read-only inventory of the current workspace:
+
+~~~powershell
+py scripts/export_gold_annotation_packet.py 
+  --database "$env:USERPROFILE\Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3" 
+  --output "$env:USERPROFILE\Documents\CRE-Research\Active-Metamaterials\gold_annotation_packet.json"
+~~~
+
+The exporter does not modify the SQLite workspace. It records the latest extraction per document, source-byte and extracted-text hashes, source URIs, extraction provenance, exact passage IDs/text/offsets, and review flags. It deliberately retains suspicious documents (for example browser challenges) but flags them for exclusion/review rather than silently dropping them. The packet is a source inventory only: it contains no generated questions or labels and is not a benchmark. Inspect source identity and review flags before selecting sources for the gold set.
