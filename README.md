@@ -7,7 +7,8 @@ Crystalline Research Engine (CRE) is an experimental, local-first research assis
 ## Implemented capabilities
 
 ### Research workflow
-- **Document ingestion:** local PDF, HTML, Markdown, and plain-text files, plus supported public HTTP/HTTPS URLs.
+- **Document ingestion:** local PDF, HTML, Markdown, and plain-text files, plus supported public HTTP/HTTPS URLs. Native PDF text extraction uses PyMuPDF with Unicode NFKC normalization; original PDF bytes and SHA-256 identity are preserved.
+- **Human-assisted research acquisition:** OpenAlex discovery, persistent candidate queue, bounded access checks, normal-browser hand-off for interactive access, and explicitly approved local-file import with provenance.
 - **Source preservation:** original bytes, content SHA-256, source locations, versioned extraction outputs, stable passage IDs, and exact extracted-text offsets.
 - **Bibliographic extraction:** conservative title, author, DOI, venue, date, abstract, keyword, and reference-entry extraction from document metadata and text. Text-derived fields are heuristic and not independently verified.
 - **Optional OCR:** scanned PDF pages can be OCR-processed when explicitly enabled and the optional dependencies plus system Tesseract are installed.
@@ -127,6 +128,33 @@ The ingest and workflow commands accept:
 The Python API exposes the same controls through ResearchAssistant.ingest_sources() and ResearchAssistant.run_workflow(). Local file ingestion also enforces byte and page limits.
 
 URL ingestion supports public HTTP/HTTPS destinations on standard ports. Redirect targets are revalidated, DNS answers are checked and pinned to the socket connection, the original hostname is retained for TLS verification, environment proxies are disabled, and response size/time are bounded. These controls are defense in depth, not a substitute for host/container outbound-network restrictions. Do not expose this prototype as an unrestricted URL-fetching service.
+
+## Semi-automatic research acquisition
+
+CRE can discover scholarly works and keep an acquisition queue in the same local SQLite workspace. The initial discovery provider is OpenAlex; returned metadata is discovery metadata, not an independent verification of the paper or its contents.
+
+~~~bash
+# Search scholarly metadata and save candidates
+cre-research --db research.sqlite3 discover "active and programmable metamaterials" --limit 15
+
+# Review saved candidates and copy a candidate_id
+cre-research --db research.sqlite3 acquisition-list
+
+# Check whether the advertised full-text or landing-page URL is retrievable
+cre-research --db research.sqlite3 acquisition-check CANDIDATE_ID
+
+# Open the candidate in your normal browser when manual access is needed
+cre-research --db research.sqlite3 acquisition-open CANDIDATE_ID
+
+# After you have independently saved a permitted PDF/HTML/text copy:
+cre-research --db research.sqlite3 acquisition-import CANDIDATE_ID papers/paper.pdf
+~~~
+
+The import command displays the candidate and selected file, then requires the exact confirmation **IMPORT**. It uses the existing local-file ingestion path and records the resulting content hash and document ID. The candidate-to-file association is explicitly marked **user-asserted and not independently verified**.
+
+Access checks are conservative heuristics. They can identify common CAPTCHA/access-denied markers, but cannot prove that a retrieved page is the intended paper. A challenge page is never saved as a research document by the access check. If the check reports **needs_browser**, **metadata_only**, or an uncertain retrieval failure, open the candidate manually and complete any legitimate access step yourself.
+
+CRE does not solve, bypass, outsource, or automate CAPTCHA challenges; does not scrape browser cookies or authenticated sessions; and does not circumvent paywalls or licensing restrictions. Use only copies you are permitted to obtain and process. After import, continue with the normal **extract**, **verify**, **index**, and **ask** workflow. The normal ingestion URL security checks remain in force.
 
 ## Source ingestion API
 
@@ -283,6 +311,7 @@ The constructor accepts optional injected embedder and model clients for testing
 
 ## Module architecture
 
+- acquisition.py — scholarly discovery, acquisition queue, access checks, browser hand-off, and approved local-file imports
 - ingestion.py — source normalization, URL fetching, and stable passage extraction
 - bibliography.py — bibliographic field and reference-entry extraction
 - source_store.py — SQLite persistence, migrations, backup, and integrity checks
@@ -325,3 +354,28 @@ Use CRE to explore and organize research, not as an autonomous authority for sci
 ## License and contributions
 
 The project is provided as-is for research and educational purposes. Contributions, issues, and feature requests are welcome through the GitHub repository: https://github.com/Tubifix77/crystalline-research-engine
+
+
+## Local research checks
+
+For the Active-Metamaterials experiment on Windows, fetch the research branch and run the repository's one-command check script from the repository root:
+
+~~~powershell
+.\scripts\run_research_checks.ps1
+~~~
+
+The script runs the complete pytest suite, then performs a **read-only** audit of the experiment database at `%USERPROFILE%\Documents\CRE-Research\Active-Metamaterials\active_metamaterials.sqlite3`. It checks SQLite integrity, foreign keys, original-source SHA-256 values, exact passage offsets, extraction status, passage-length distributions, likely HTML boilerplate, and representative passage samples. It writes `research_corpus_audit.json` beside the database. Add `-ValidateFrontiers` to also re-ingest the two review articles into a separate `frontiers_v6_validation.sqlite3` database using the current HTML extractor, then write `frontiers_v6_validation.json` for passage-quality review. This leaves the existing experiment database untouched.
+
+To audit a different workspace:
+
+~~~powershell
+.\scripts\run_research_checks.ps1 -Database "C:\path\to\research.sqlite3"
+~~~
+
+To skip pytest when only rechecking the corpus:
+
+~~~powershell
+.\scripts\run_research_checks.ps1 -SkipTests
+~~~
+
+The audit never changes the database. A report can have `integrity_status: PASS` and `overall_status: REVIEW` when it detects extraction-quality flags such as CAPTCHA text or a high fraction of very short passages. Review those flags and samples before spending time on model extraction. The script does not treat passage length or boilerplate heuristics as proof that a source is good or bad.

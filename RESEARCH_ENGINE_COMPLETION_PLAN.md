@@ -54,12 +54,16 @@
   - [x] Add a synthetic retrieval smoke dataset, deterministic corpus seeder, dataset validation, and precision@k, recall@k, MRR, and hit-rate metrics.
   - [x] Add source-integrity, citation-support coverage, synthesis-reference, and finding-to-evidence traceability metrics.
   - [ ] Build a representative human-annotated gold set and independently assess answer correctness, completeness, and faithfulness; current support-rate metrics are only proxies.
+  - [x] Define a human annotation protocol, evidence/relevance labels, answer-quality rubric, provenance requirements, double-annotation/adjudication workflow, and split/reporting rules.
+  - [x] Add a structured gold-set template, frozen-dataset validation, read-only workspace checks for source bytes/extracted text/extraction method/version/source manifest/passage IDs/exact quote offsets, gold retrieval/citation passage metrics, and a CLI summary for human answer and per-claim citation assessments; draft/template data is explicitly rejected.
+  - [ ] Populate and freeze a representative real-source gold set, independently annotate and adjudicate it, and report held-out retrieval/citation/answer-quality results with agreement and failure analysis.
 - [ ] Harden security, reliability, error handling, reproducibility, and performance; document remaining limitations.
   - [x] Treat source passages as untrusted data in model prompts.
   - [x] Revalidate redirects, resolve and validate public DNS answers at connection time, pin the socket destination, preserve original-host TLS verification, disable environment proxies, and enforce URL response/time limits.
   - [x] Add SQLite WAL, busy timeout, consistent backup, integrity/foreign-key checks, and concurrent-write tests.
   - [ ] Complete deployment-level egress isolation, authentication/authorization, managed secrets, observability, monitored backup/restore drills, and representative load/concurrency testing.
-  - [ ] Complete deployment threat modelling and independent SSRF/network-boundary review.
+  - [x] Draft a preliminary deployment threat model documenting assets, trust boundaries, current controls, residual risks, and required deployment safeguards; it is explicitly not an independent assessment.
+  - [ ] Complete independent threat modelling and SSRF/network-boundary review, including network-level egress tests and documented findings/remediation.
 
 ## Completion rule
 
