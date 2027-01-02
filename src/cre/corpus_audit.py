@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from html.parser import HTMLParser
 import hashlib
 import json
 import re
@@ -20,6 +22,36 @@ _BOILERPLATE_PATTERNS = {
     "download_stamp": re.compile(r"downloaded from", re.I),
 }
 
+
+
+class _HTMLTagCounter(HTMLParser):
+    """Count source markup tags without modifying or interpreting the document."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.counts = Counter()
+
+    def handle_starttag(self, tag, attrs):
+        self.counts[tag.lower()] += 1
+
+    def handle_startendtag(self, tag, attrs):
+        self.counts[tag.lower()] += 1
+
+
+def _html_structure_diagnostics(raw: bytes) -> Dict[str, Any]:
+    """Summarize source tag frequencies to diagnose HTML passage fragmentation."""
+    parser = _HTMLTagCounter()
+    parser.feed(raw.decode("utf-8", errors="replace"))
+    counts = parser.counts
+    relevant = (
+        "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr",
+        "blockquote", "br", "div", "section", "article", "span",
+    )
+    return {
+        "tag_counts": {tag: counts[tag] for tag in relevant if counts[tag]},
+        "total_start_tags": sum(counts.values()),
+        "top_tags": dict(counts.most_common(15)),
+    }
 
 def _connect_readonly(database: str) -> sqlite3.Connection:
     path = Path(database).expanduser().resolve()
@@ -96,6 +128,15 @@ def audit_database(database: str) -> Dict[str, Any]:
             metadata = json.loads(extraction["metadata_json"] or "{}")
             warnings = json.loads(extraction["warnings_json"] or "[]")
             tiny_count = sum(length < 80 for length in lengths)
+            short_samples = [
+                {"ordinal": row["ordinal"], "length": len(row["text"]), "text": row["text"][:240]}
+                for row in sorted(passages, key=lambda item: (len(item["text"]), item["ordinal"]))
+                if len(row["text"]) < 80
+            ][:20]
+            html_diagnostics = (
+                _html_structure_diagnostics(extraction["original_content"])
+                if extraction["media_type"] == "text/html" else None
+            )
             documents.append({
                 "document_id": extraction["document_id"],
                 "title": extraction["title"],
@@ -119,6 +160,8 @@ def audit_database(database: str) -> Dict[str, Any]:
                 "pages_with_passages": len({row["page_number"] for row in passages if row["page_number"] is not None}),
                 "figure_or_table_caption_passages": figure_captions,
                 "boilerplate_markers": boilerplate,
+                "html_structure": html_diagnostics,
+                "short_passage_samples": short_samples,
                 "offset_errors": offset_errors,
                 "warnings": warnings,
                 "samples": samples,
