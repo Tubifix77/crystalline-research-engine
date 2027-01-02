@@ -1,8 +1,11 @@
 from pathlib import Path
+import hashlib
 import json
+import sqlite3
 from uuid import uuid4
 
-from cre.evaluation import load_gold_evaluation_dataset, evaluate_human_answer_assessments
+from cre.evaluation import (load_gold_evaluation_dataset, evaluate_human_answer_assessments,
+                            validate_gold_source_provenance)
 
 from cre import (
     ClaimEvidenceLink,
@@ -380,4 +383,93 @@ def test_human_gold_set_rejects_overlapping_splits(tmp_path):
 
     import pytest
     with pytest.raises(EvaluationDatasetError, match="must not overlap"):
+        load_gold_evaluation_dataset(path)
+
+
+
+def _gold_workspace(tmp_path):
+    database = tmp_path / "gold-workspace.sqlite3"
+    store = SQLiteSourceStore(str(database))
+    document = ingest_bytes(
+        b"abc", "https://example.test/source", filename="source.txt"
+    )
+    store.save(document)
+    with sqlite3.connect(database) as db:
+        extraction = db.execute("""
+            SELECT extraction_id, extracted_text, extractor_version
+            FROM document_extractions WHERE document_id = ?
+        """, (document.document_id,)).fetchone()
+    text_hash = hashlib.sha256(extraction[1].encode("utf-8")).hexdigest()
+    source_document = {
+        "source_uri": "https://example.test/source",
+        "document_id": document.document_id,
+        "source_sha256": document.content_sha256,
+        "extracted_text_sha256": text_hash,
+        "extraction_version": extraction[2],
+    }
+    dataset = _valid_gold_dataset()
+    case = dataset["cases"][0]
+    case["source_documents"] = [source_document]
+    evidence = case["gold_evidence"][0]
+    evidence.update({
+        "source_uri": source_document["source_uri"],
+        "document_id": document.document_id,
+        "passage_id": document.spans[0].span_id,
+        "char_start": 0,
+        "char_end": 3,
+        "exact_quote": "abc",
+    })
+    dataset["corpus_snapshot"]["extraction_version"] = extraction[2]
+    manifest = [{
+        "document_id": document.document_id,
+        "source_uri": source_document["source_uri"],
+        "source_sha256": source_document["source_sha256"],
+        "extracted_text_sha256": text_hash,
+        "extraction_version": extraction[2],
+    }]
+    manifest_bytes = json.dumps(
+        manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    dataset["corpus_snapshot"]["source_manifest_sha256"] = hashlib.sha256(
+        manifest_bytes
+    ).hexdigest()
+    return database, dataset
+
+
+def test_gold_provenance_validation_checks_workspace_hashes_quotes_and_offsets(tmp_path):
+    database, dataset = _gold_workspace(tmp_path)
+    path = tmp_path / "gold.json"
+    path.write_text(json.dumps(dataset), encoding="utf-8")
+
+    loaded = load_gold_evaluation_dataset(path)
+    report = validate_gold_source_provenance(loaded, str(database))
+
+    assert report["status"] == "PASS"
+    assert report["source_document_count"] == 1
+    assert report["evidence_span_count"] == 1
+
+
+def test_gold_provenance_validation_rejects_tampered_quote_and_source_hash(tmp_path):
+    import pytest
+    from cre.evaluation import EvaluationDatasetError
+
+    database, dataset = _gold_workspace(tmp_path)
+    dataset["cases"][0]["gold_evidence"][0]["exact_quote"] = "abd"
+    with pytest.raises(EvaluationDatasetError, match="quote/offset mismatch"):
+        validate_gold_source_provenance(dataset, str(database))
+
+    database2, dataset2 = _gold_workspace(tmp_path / "second")
+    dataset2["cases"][0]["source_documents"][0]["source_sha256"] = "0" * 64
+    with pytest.raises(EvaluationDatasetError, match="source-byte hash mismatch"):
+        validate_gold_source_provenance(dataset2, str(database2))
+
+
+def test_human_gold_set_rejects_duplicate_split_ids(tmp_path):
+    import pytest
+    path = tmp_path / "duplicate-split.json"
+    dataset = _valid_gold_dataset()
+    dataset["split_policy"]["development_case_ids"] = ["case-1", "case-1"]
+    path.write_text(json.dumps(dataset), encoding="utf-8")
+
+    with pytest.raises(EvaluationDatasetError, match="unique non-empty strings"):
         load_gold_evaluation_dataset(path)
