@@ -5,7 +5,7 @@ import sqlite3
 from cre.corpus_audit import audit_database
 
 
-def make_database(path):
+def make_database(path, *, raw=b"immutable source bytes", media_type="application/pdf"):
     with sqlite3.connect(path) as db:
         db.executescript("""
             CREATE TABLE documents (
@@ -42,7 +42,6 @@ def make_database(path):
                 section_path_json TEXT NOT NULL
             );
         """)
-        raw = b"immutable source bytes"
         digest = hashlib.sha256(raw).hexdigest()
         body = "Abstract\nA substantive research passage about active mechanical metamaterials."
         db.execute("INSERT INTO documents VALUES (?, ?, ?)", (digest, digest, raw))
@@ -52,7 +51,7 @@ def make_database(path):
         )
         db.execute(
             "INSERT INTO document_extractions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ("ext-1", digest, "application/pdf", "A test paper",
+            ("ext-1", digest, media_type, "A test paper",
              json.dumps({"page_count": 1}), body, "complete", "pymupdf", "5", "[]"),
         )
         paragraph = "A substantive research passage about active mechanical metamaterials."
@@ -122,3 +121,24 @@ def test_audit_uses_latest_extraction_for_each_document(tmp_path):
     assert report["document_count"] == 1
     assert report["documents"][0]["extractor_version"] == "6"
     assert report["documents"][0]["passage_count"] == 0
+
+
+
+def test_audit_reports_html_tag_counts_and_short_passages(tmp_path):
+    database = tmp_path / "html-diagnostics.sqlite3"
+    raw = (
+        b"<html><body><p>tiny</p><p>another short item</p>"
+        b"<li>list item</li><br><div><span>layout</span></div></body></html>"
+    )
+    make_database(database, raw=raw, media_type="text/html")
+
+    report = audit_database(str(database))
+    document = report["documents"][0]
+
+    assert document["html_structure"]["tag_counts"]["p"] == 2
+    assert document["html_structure"]["tag_counts"]["li"] == 1
+    assert document["html_structure"]["tag_counts"]["br"] == 1
+    assert document["html_structure"]["tag_counts"]["div"] == 1
+    assert document["short_passage_samples"][0]["length"] == len(
+        "A substantive research passage about active mechanical metamaterials."
+    )
