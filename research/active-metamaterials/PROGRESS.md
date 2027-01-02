@@ -1,0 +1,104 @@
+# Active and Programmable Metamaterials — Research Progress
+
+Updated: 2027-01-02
+
+## Research question
+
+Can CRE surface useful, testable connections between active mechanical metamaterials and adjacent fields—especially soft robotics, biological adaptation, acoustic/wave control, shape-morphing structures, and physical information processing—that are obscured by different vocabularies or modelling traditions?
+
+This is an exploratory literature-mapping exercise. A connection is not novel merely because CRE links two topics. Any candidate connection must be checked against prior art, original experiments, limitations, and counter-evidence.
+
+## Corpus status
+
+### Sources already ingested in the Active-Metamaterials workspace
+
+| Source | Role | Current status |
+|---|---|---|
+| [Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review](https://doi.org/10.3389/fmats.2024.1361408) | Core mechanical design vocabulary; origami/kirigami, stiffness programming, external stimuli | Ingested from Frontiers HTML with extractor v4 |
+| [Tunable, reconfigurable, and programmable acoustic metasurfaces: A review](https://doi.org/10.3389/fmats.2023.1132585) | Adjacent wave-control field; active and reconfigurable acoustic mechanisms | Ingested from Frontiers HTML with extractor v4 |
+
+The earlier v3 extractions are superseded by v4. Do not run claim extraction against v3 passages.
+
+### Source acquired separately, not yet in the main experiment workspace
+
+| Source | Role | Current status |
+|---|---|---|
+| [Electro-Thermally Controlled Active Mechanical Metamaterials with Programmable Stiffness and Nonreciprocity](https://doi.org/10.1002/advs.202511669) | Concrete 2025 experimental/computational active mechanical metamaterial; conductive smart polymer, thermal softening, buckling-mode switching, nonreciprocity | Manually saved and imported into `acquisition_test.sqlite3`; PDF extraction v5 passed the practical readability/Unicode check. File-to-paper association remains user-asserted, not independently verified. |
+
+### Excluded source
+
+The attempted PMC retrieval for *Mechanical metamaterials and beyond* returned a reCAPTCHA challenge page, not the paper. Keep that record for acquisition history, but **do not extract claims from it**. The Nature publisher page is an alternative open-access route listed below.
+
+## Curated candidate pool
+
+This is a screening pool, not a claim that every paper is already downloaded or verified. Priority is to obtain a balanced first corpus of approximately 15–25 sources, including reviews for vocabulary and primary studies for actual mechanisms and evidence.
+
+### Core mechanical metamaterials and shape morphing
+
+1. **Mechanical metamaterials and beyond** — Jiao et al., *Nature Communications* (2023), perspective. Broad map of mechanical metamaterials, multifunctionality, sensing, actuation, information processing, and data-driven design. Open-access publisher route: https://www.nature.com/articles/s41467-023-41679-8. This is the preferred replacement for the blocked PMC route.
+2. **Shape-morphing metamaterials** — Dudek et al., *Nature Reviews Materials* (2025), review. A current synthesis of mechanisms and design principles for shape-morphing structures. https://doi.org/10.1038/s41578-025-00828-9
+3. **Diffusive kinks turn kirigami into machines** — Janbaz and Coulais, *Nature Communications* (2024), primary study. Viscoelastic/dissipative kirigami, rate-dependent texture switching and propagating kinks. Open access. https://doi.org/10.1038/s41467-024-45602-7
+4. **Inverse design of programmable shape-morphing kirigami structures** — Ying, Fernando and Dias (2025), primary study. Couples kirigami kinematics, finite-element analysis, genetic algorithms and energy-based design; reports simulation and experimental validation. https://doi.org/10.1016/j.ijmecsci.2024.109840
+5. **A unified cut topology that endows programmable bistability in modular kirigami morphing structures** — Yin et al. (2024), primary study. Modular bistable cells and coupled tension, bending and shear modes. Open-access article. https://doi.org/10.1016/j.xcrp.2024.102335
+6. **Origami engineering** — *Nature Reviews Methods Primers* (2024), primer. Shared design, simulation, manufacturing and testing vocabulary across deployable structures, metamaterials, robotics and programmable matter. https://doi.org/10.1038/s43586-024-00313-7
+
+### Active materials, actuation and soft robotics
+
+7. **Mechanics of hard-magnetic soft materials: A review** — *Mechanics of Materials* (2024), review. Constitutive models and magneto-mechanical structures, including shape morphing, soft robotics and active metamaterials. https://doi.org/10.1016/j.mechmat.2023.104874
+8. **Nature's Blueprint in Bioinspired Materials for Robotics** — *Advanced Functional Materials* (2023), review. Biological structures and functions translated into soft-robotic materials and applications. https://doi.org/10.1002/adfm.202306079
+9. **Soft Actuators and Robots Enabled by Additive Manufacturing** — *Annual Review of Control, Robotics, and Autonomous Systems* (2023), review. Pneumatic, electrical, magnetic and 4D-printed actuation, multimaterial fabrication and integrated sensing. https://doi.org/10.1146/annurev-control-061022-012035
+10. **Advancements in Soft Robotics: A Comprehensive Review on Actuation Methods, Materials, and Applications** — *Polymers* (2024), review. Broad comparison of soft-robot actuation and materials; open access. https://doi.org/10.3390/polym16081087
+11. **Bioinspired Stimuli-Responsive Materials for Soft Actuators** — *Biomimetics* (2024), review. Biological actuation principles and stimuli-responsive material systems; open access. https://doi.org/10.3390/biomimetics9030128
+12. **Design of mechanically intelligent structures: Review of modelling stimuli-responsive materials for adaptive structures** — *Heliyon* (2024), review. Modelling approaches for responsive materials and adaptive structures; a useful bridge between materials and structural mechanics. https://doi.org/10.1016/j.heliyon.2024.e34026
+
+### Cross-domain wave control and physical information processing
+
+13. **Tunable, reconfigurable, and programmable acoustic metasurfaces: A review** — already ingested. Retain as the acoustic/wave-control anchor.
+14. **Physical reservoir computing with emerging electronics** — *Nature Electronics* (2024), review. Uses material dynamics for computation; an adjacent comparison for physical information processing, not automatically a mechanical metamaterial. https://doi.org/10.1038/s41928-024-01133-z
+15. **Programmable metamaterials** — *Programmable Materials* (2023), review. Electromagnetic programmable metamaterials and space/time coding; include as a vocabulary/control-architecture comparison, not as direct mechanical evidence. https://doi.org/10.1017/pma.2023.1
+
+### Current active-metamaterials roadmap and direct experimental anchor
+
+16. **The 2026 active metamaterials roadmap** — *Journal of Physics D: Applied Physics* (2026), roadmap. Use to map current subfields and identify terminology and open problems. https://doi.org/10.1088/1361-6463/ae11c1
+17. **Electro-Thermally Controlled Active Mechanical Metamaterials with Programmable Stiffness and Nonreciprocity** — already acquired separately; direct experimental/computational anchor.
+18. **Programmable mechanical metamaterials: basic concepts, types, construction strategies—a review** — already ingested; core mechanical review anchor.
+
+## Initial acquisition order
+
+1. Try the publisher-hosted Nature Communications page for *Mechanical metamaterials and beyond* (not the blocked PMC endpoint).
+2. Acquire the open-access primary kirigami papers: *Diffusive kinks turn kirigami into machines*, *Inverse design of programmable shape-morphing kirigami structures*, and *A unified cut topology...*.
+3. Acquire the open-access soft-actuation reviews: *Bioinspired Stimuli-Responsive Materials for Soft Actuators* and *Advancements in Soft Robotics...*.
+4. Acquire the Heliyon adaptive-structures review and the 2026 roadmap.
+5. Add the hard-magnetic and additive-manufacturing reviews, then selected adjacent information-processing sources.
+6. Keep the 2025 shape-morphing review and other publisher-restricted candidates in the queue; use the browser handoff only where access is legitimate and permitted.
+
+Use the acquisition queue to discover and track candidate metadata. A candidate's OpenAlex record is not proof of identity or access. After manual download, CRE records the file association as user-asserted. Verify DOI/title/authors against the paper itself before treating the association as confirmed.
+
+## Extraction acceptance before model work
+
+Run the repository's one-command checks:
+
+```powershell
+.\scripts\run_research_checks.ps1
+```
+
+The report is written to `research_corpus_audit.json` beside the database. Review:
+
+- `integrity_status` must be `PASS`.
+- `source_hash_ok` must be true for each source.
+- `offset_errors` must be empty.
+- No CAPTCHA/challenge page may be used for claim extraction.
+- Review passage-length distribution and the representative samples for each HTML source. Short passages are a diagnostic, not automatically an ingestion failure.
+- Confirm that the latest extraction is v4 for the two Frontiers reviews and v5 for the imported Wiley PDF in the test workspace.
+
+Do not run extraction across the entire corpus in one long workflow. First accept each source's extraction, then extract in small batches with bounded request timeouts and retain each run ID for safe resumption.
+
+## Research hypotheses to test, not assume
+
+- **Adaptive structure ↔ biological control:** do biological adaptation strategies map to passive mechanical feedback, active sensing/control, or both?
+- **Acoustic control ↔ mechanical reconfiguration:** can mechanical state changes provide useful wave-control functions, and what are the trade-offs in bandwidth, loss, tuning speed and energy?
+- **Kirigami/origami ↔ programmable stiffness/nonreciprocity:** are there transferable design rules for multistability, buckling-mode selection and direction-dependent response?
+- **Material dynamics ↔ physical information processing:** when does a material's memory/nonlinearity become useful computation, and what evidence exists beyond analogy?
+- **Actuation ↔ energy autonomy:** which mechanisms require continuous power, which latch or retain states, and which can harvest environmental energy?
+
+For every apparent connection, CRE's synthesis must distinguish demonstrated results, numerical/theoretical proposals, analogies, and speculation. The output should identify counter-evidence, untested assumptions, prior art, and a concrete experiment.
