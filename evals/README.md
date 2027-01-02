@@ -79,3 +79,23 @@ A meaningful evaluation programme requires:
 - Reproducible model/version records and repeated runs to characterize variability.
 
 Until that work is complete, these scripts are smoke tests and diagnostics, not a research benchmark.
+
+
+## Human-annotated gold set (research-grade evaluation)
+
+The synthetic smoke dataset above is not a benchmark. The next evaluation stage uses the protocol and starter structure in:
+
+- `GOLD_SET_ANNOTATION_GUIDE.md` — source freezing, evidence labels, answer rubric, independent annotation, adjudication, split discipline, and reporting criteria.
+- `gold_set_template.json` — blank structural template. Replace every placeholder; it is intentionally rejected by the evaluator until it is complete and frozen.
+
+The gold set must contain real source documents, immutable source and extracted-text SHA-256 hashes, exact evidence quotations and offsets, required answer facets, answerability labels, recorded system runs, human annotations, and a non-overlapping development/test split. Do not copy synthetic smoke examples into the gold set and call them human-reviewed.
+
+Once a completed dataset has `"status": "frozen"`, run the human-score summary without an LLM or database:
+
+~~~bash
+cre-research evaluate-gold --dataset evals/research_gold.json
+~~~
+
+This command validates the frozen dataset structure and summarizes human correctness, completeness, faithfulness, uncertainty-calibration, and citation-entailment assessments overall and by task type/answerability. It does not calculate inter-annotator agreement; that must be reported separately from the preserved independent annotations. It also does not replace retrieval/evidence matching or the existing synthesis traceability checks.
+
+Do not freeze a dataset until the source snapshot and test split are stable. Keep the held-out test cases out of prompt/model tuning. A one-annotator dataset is provisional and must be described as such; independent review and adjudication are required for stronger claims.
