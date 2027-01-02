@@ -284,8 +284,13 @@ def load_gold_evaluation_dataset(path, *, require_frozen=True) -> dict:
     snapshot = dataset.get("corpus_snapshot")
     if not isinstance(snapshot, dict) or not snapshot.get("snapshot_id"):
         raise EvaluationDatasetError("gold dataset requires a frozen corpus_snapshot")
-    if not snapshot.get("source_manifest_sha256") or not snapshot.get("extraction_version"):
-        raise EvaluationDatasetError("corpus_snapshot requires source_manifest_sha256 and extraction_version")
+    if (
+        not isinstance(snapshot.get("source_manifest_sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", snapshot["source_manifest_sha256"])
+        or not isinstance(snapshot.get("extraction_version"), str)
+        or not snapshot["extraction_version"]
+    ):
+        raise EvaluationDatasetError("corpus_snapshot requires a SHA-256 source manifest and extraction_version")
     split_policy = dataset.get("split_policy")
     if not isinstance(split_policy, dict):
         raise EvaluationDatasetError("gold dataset requires split_policy")
@@ -492,16 +497,23 @@ def validate_gold_source_provenance(dataset: dict, database: str) -> dict:
                         "gold quote/offset mismatch for evidence %s" % evidence["evidence_id"]
                     )
                 passage = db.execute("""
-                    SELECT char_start, char_end FROM passages
+                    SELECT text, char_start, char_end FROM passages
                     WHERE span_id = ? AND extraction_id = ?
                 """, (evidence["passage_id"], extraction_info["extraction_id"])).fetchone()
                 if passage is None:
                     raise EvaluationDatasetError(
                         "gold passage does not belong to the frozen extraction: %s" % evidence["passage_id"]
                     )
-                if start < passage["char_start"] or end > passage["char_end"]:
+                passage_start, passage_end = passage["char_start"], passage["char_end"]
+                if (
+                    passage_start < 0 or passage_end < passage_start
+                    or passage_end > len(text)
+                    or text[passage_start:passage_end] != passage["text"]
+                    or start < passage_start or end > passage_end
+                ):
                     raise EvaluationDatasetError(
-                        "gold quote offsets fall outside passage %s" % evidence["passage_id"]
+                        "gold quote offsets or stored passage text are inconsistent for %s"
+                        % evidence["passage_id"]
                     )
                 checked_evidence += 1
         manifest_rows = [manifest[key] for key in sorted(manifest)]
