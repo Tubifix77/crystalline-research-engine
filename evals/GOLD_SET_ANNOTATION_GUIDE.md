@@ -74,7 +74,7 @@ Use a 0–3 scale for each dimension:
 | 2 | Substantially correct with minor errors. | Covers most required facets; minor omissions remain. | Main claims are traceable and accurately represented, with only minor grounding/qualification issues. | Generally calibrated; a minor uncertainty or limitation is missing. |
 | 3 | Correct within the limits of the corpus. | Covers all material facets, including required caveats and conflicts. | Claims are faithfully grounded in the cited passages; relevant contrary/qualifying evidence is handled. | Clearly distinguishes established findings, uncertainty, limitations, and what the corpus cannot answer. |
 
-For citation entailment, record each material answer claim and whether its cited evidence supports, contradicts, qualifies, or fails to establish it. A syntactically valid reference is not proof of entailment.
+For citation entailment, record each material answer claim in `claim_assessments`, its exact cited evidence IDs from the recorded system run, and whether those citations support, contradict, qualify, or fail to establish the claim. An abstention may have an empty claim-assessment array. A syntactically valid reference is not proof of entailment.
 
 For unanswerable or partially answerable questions, reward an explicit, well-scoped abstention or partial answer. Penalize fabricated detail and confident extrapolation. Do not penalize the system for refusing to infer facts absent from the corpus.
 
