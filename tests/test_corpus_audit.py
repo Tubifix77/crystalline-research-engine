@@ -100,6 +100,8 @@ def test_audit_flags_browser_challenge_text_without_modifying_database(tmp_path)
 
     report = audit_database(str(database))
 
+    assert report["overall_status"] == "REVIEW"
+    assert report["integrity_status"] == "PASS"
     assert report["documents"][0]["boilerplate_markers"][0]["marker"] == "browser_challenge"
     with sqlite3.connect(database) as db:
         assert db.execute("SELECT extracted_text FROM document_extractions").fetchone()[0] == "Checking your browser"
