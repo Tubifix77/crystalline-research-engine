@@ -182,7 +182,7 @@ def main(argv=None) -> int:
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
-        json.dumps(packet, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(packet, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     print(json.dumps({
